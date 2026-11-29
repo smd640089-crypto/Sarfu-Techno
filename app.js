@@ -157,6 +157,9 @@ const els = {
   cfgUpiId: $("cfg-upi-id"),
   cfgUpiName: $("cfg-upi-name"),
   cfgPlanPrice: $("cfg-plan-price"),
+  cfgHalfYearlyPrice: $("cfg-halfyearly-price"),
+  cfgYearlyPrice: $("cfg-yearly-price"),
+  cfgWebDashboardUrl: $("cfg-web-dashboard-url"),
   cfgTrialDays: $("cfg-trial-days"),
   cfgInstructions: $("cfg-instructions"),
   qrDropzone: $("qr-dropzone"),
@@ -500,13 +503,13 @@ document.querySelectorAll(".theme-toggle-btn").forEach((btn) => {
 // ============================================================================
 
 const TAB_TITLES = {
-  hub: "My Shop Hub",
+  hub: "SHOPBOARD Hub",
   releases: "App & Game Releases",
-  overview: "My Shop Overview",
-  approvals: "My Shop UTR Approvals",
-  billing: "My Shop Billing & Trial",
-  shops: "My Shop All Shops",
-  system: "My Shop System & Updates",
+  overview: "SHOPBOARD Overview",
+  approvals: "SHOPBOARD UTR Approvals",
+  billing: "SHOPBOARD Billing & Trial",
+  shops: "SHOPBOARD All Shops",
+  system: "SHOPBOARD System & Updates",
 };
 
 function syncMainViewVisibility() {
@@ -756,7 +759,7 @@ function categoryLabel(cat) {
 }
 
 function slotLabel(slot) {
-  if (slot === "VASTRAOS") return "My Shop";
+  if (slot === "VASTRAOS") return "SHOPBOARD";
   if (slot === "GAMES") return "Sarfu Games";
   return "Sarfu Apps";
 }
@@ -794,7 +797,7 @@ function renderPublicStorefront() {
   if (items.length === 0) {
     els.publicReleasesGrid.innerHTML = `<div class="panel empty-state" style="grid-column:1/-1">${
       published.length === 0
-        ? "No official releases published yet. Check back shortly for the latest My Shop &amp; Sarfu Techno APK updates."
+        ? "No official releases published yet. Check back shortly for the latest SHOPBOARD &amp; Sarfu Techno APK updates."
         : "No apps or games match your search filter."
     }</div>`;
     return;
@@ -919,7 +922,7 @@ els.signoutBtn.addEventListener("click", async () => {
   stopAdminListeners();
   state.viewingStorefront = false;
   await signOut(auth);
-  showToast("Signed out of My Shop Admin safely.");
+  showToast("Signed out of SHOPBOARD Admin safely.");
 });
 
 getRedirectResult(auth).catch((err) => {
@@ -950,7 +953,7 @@ onAuthStateChanged(auth, async (user) => {
     syncMainViewVisibility();
     openModal("admin-login-modal");
     showAuthError(
-      `Access denied. Only the authorized ${AUTHORIZED_ADMIN_LABEL} owner account can enter My Shop Admin.`
+      `Access denied. Only the authorized ${AUTHORIZED_ADMIN_LABEL} owner account can enter SHOPBOARD Admin.`
     );
     return;
   }
@@ -961,7 +964,7 @@ onAuthStateChanged(auth, async (user) => {
   state.viewingStorefront = false;
   els.adminDisplayName.textContent = AUTHORIZED_ADMIN_LABEL;
   els.adminEmailLabel.textContent = "Authorized Owner";
-  els.adminAvatar.textContent = "M";
+  els.adminAvatar.textContent = "S";
 
   syncMainViewVisibility();
   switchTab(state.activeTab || "hub");
@@ -1129,7 +1132,7 @@ function renderHub() {
   els.hubTotalEarnings.textContent = formatInr(m.totalRevenue);
   els.hubEarningsSub.textContent = `${m.approvedReqs.length} approved renewal${
     m.approvedReqs.length === 1 ? "" : "s"
-  } across My Shop`;
+  } across SHOPBOARD`;
   els.hubMetricPending.textContent = String(m.pendingReqs.length);
   els.hubMetricPaid.textContent = String(m.activePaid);
   els.hubMetricTrial.textContent = String(m.activeTrial);
@@ -1214,8 +1217,9 @@ function renderOverview() {
     <div class="config-row"><span>Owner UPI ID</span><strong class="mono">${escapeHtml(cfg.ownerUpiId)}</strong></div>
     <div class="config-row"><span>Payee Name</span><strong>${escapeHtml(cfg.ownerUpiName)}</strong></div>
     <div class="config-row"><span>UPI QR Code</span><strong>${cfg.ownerUpiQrBase64 ? "Uploaded &amp; Live ✓" : "Not uploaded (UPI ID fallback)"}</strong></div>
-    <div class="config-row"><span>Plan Price &amp; Cycle</span><strong>${formatInr(cfg.planPriceInr)} / month (renews on 1st)</strong></div>
+    <div class="config-row"><span>3 Paid Plans</span><strong>${formatInr(cfg.planPriceInr || 299)}/30d &middot; ${formatInr(cfg.halfYearlyPriceInr || 1699)}/180d &middot; ${formatInr(cfg.yearlyPriceInr || 2999)}/365d</strong></div>
     <div class="config-row"><span>Default Free Trial</span><strong>${trialDays === 0 ? "Disabled (0 days)" : `${trialDays} day${trialDays === 1 ? "" : "s"}`}</strong></div>
+    <div class="config-row"><span>Owner Web Dashboard URL</span><strong class="mono">${cfg.webDashboardBaseUrl ? escapeHtml(cfg.webDashboardBaseUrl) : "Not configured yet"}</strong></div>
     <div class="config-row"><span>Maintenance Mode</span><strong>${cfg.maintenanceMode ? '<span class="pill pill-danger">ON</span>' : '<span class="pill pill-success">OFF</span>'}</strong></div>
     <div class="config-row config-row-clickable" data-open-tg-row="true" role="button" tabindex="0"><span>Shared Telegram 24/7</span><strong>${tgConnected ? '<span class="pill pill-success">Connected 24/7 ✓</span>' : '<span class="pill pill-warning">Not Configured</span>'}</strong></div>
     <div class="config-row"><span>App Version Policy</span><strong class="mono">Latest v${escapeHtml(cfg.latestAppVersionName || "1.0")} (#${Number(cfg.latestAppVersionCode || 1)}) &middot; Min #${Number(cfg.minSupportedVersionCode || 1)}</strong></div>
@@ -1291,7 +1295,21 @@ function renderUtrRequests() {
         Number(sub?.paidExpiryMillis || 0),
         Number(sub?.trialExpiryMillis || 0)
       );
-      const targetExpiryMs = nextFirstOfMonthIstMillis(baseMs, 1);
+      const reqPlanDays = Number(req.planDays) > 0
+        ? Math.max(1, Math.min(3650, Math.round(Number(req.planDays))))
+        : req.planType === "YEARLY"
+          ? Number(state.appConfig.yearlyDays || 365)
+          : req.planType === "HALF_YEARLY"
+            ? Number(state.appConfig.halfYearlyDays || 180)
+            : Number(state.appConfig.planDays || 30);
+      const reqPlanLabel =
+        req.planLabel ||
+        (req.planType === "YEARLY"
+          ? "Yearly (365 Days)"
+          : req.planType === "HALF_YEARLY"
+            ? "Half Yearly (180 Days)"
+            : `Monthly (${reqPlanDays} Days)`);
+      const targetExpiryMs = baseMs + reqPlanDays * DAY_MS;
       return `
       <article class="req-card" data-req-card="${escapeHtml(req.id)}">
         <div class="req-head">
@@ -1304,7 +1322,7 @@ function renderUtrRequests() {
 
         <div class="req-utr-box">
           <div>
-            <div class="req-utr-label">UTR / Reference</div>
+            <div class="req-utr-label">UTR / Reference &middot; ${escapeHtml(reqPlanLabel)}</div>
             <div class="req-utr-value mono">${escapeHtml(req.utrNumber)}</div>
           </div>
           <div class="req-amount">${formatInr(req.amountInr)}</div>
@@ -1333,7 +1351,7 @@ function renderUtrRequests() {
                  <input type="text" class="input" data-note-for="${escapeHtml(req.id)}" maxlength="240" placeholder="Optional admin note (shown to shopkeeper)..." />
                </div>
                <div class="req-actions">
-                 <button type="button" class="btn btn-emerald" data-approve-req="${escapeHtml(req.id)}">Approve (Till ${escapeHtml(formatDateShortIst(targetExpiryMs))})</button>
+                 <button type="button" class="btn btn-emerald" data-approve-req="${escapeHtml(req.id)}">Approve +${reqPlanDays}d (Till ${escapeHtml(formatDateShortIst(targetExpiryMs))})</button>
                  <button type="button" class="btn btn-ghost-danger" data-reject-req="${escapeHtml(req.id)}">Reject</button>
                </div>`
             : req.adminNote
@@ -1389,7 +1407,24 @@ async function approveUtrRequest(req, note, btn) {
   btn.disabled = true;
   btn.textContent = "Approving...";
 
-  const planPrice = Math.max(1, Math.min(100000, Math.round(Number(state.appConfig.planPriceInr) || 299)));
+  const reqPlanDays = Number(req.planDays) > 0
+    ? Math.max(1, Math.min(3650, Math.round(Number(req.planDays))))
+    : req.planType === "YEARLY"
+      ? Number(state.appConfig.yearlyDays || 365)
+      : req.planType === "HALF_YEARLY"
+        ? Number(state.appConfig.halfYearlyDays || 180)
+        : Number(state.appConfig.planDays || 30);
+  const reqPlanLabel =
+    req.planLabel ||
+    (req.planType === "YEARLY"
+      ? "Yearly (365 Days)"
+      : req.planType === "HALF_YEARLY"
+        ? "Half Yearly (180 Days)"
+        : `Monthly (${reqPlanDays} Days)`);
+  const planPrice = Math.max(
+    1,
+    Math.min(500000, Math.round(Number(req.amountInr) || Number(state.appConfig.planPriceInr) || 299))
+  );
   const now = Date.now();
   let approvedUntilLabel = "";
 
@@ -1418,10 +1453,10 @@ async function approveUtrRequest(req, note, btn) {
       const currentPaidExp = Number(existingSub?.paidExpiryMillis || 0);
       const currentTrialExp = Number(existingSub?.trialExpiryMillis || 0);
       const baseMillis = Math.max(now, currentPaidExp, currentTrialExp);
-      const newExpiryMillis = nextFirstOfMonthIstMillis(baseMillis, 1);
-      const effectiveDays = Math.max(1, Math.min(3650, Math.round((newExpiryMillis - now) / DAY_MS)));
+      const newExpiryMillis = baseMillis + reqPlanDays * DAY_MS;
+      const effectiveDays = Math.max(1, Math.min(3650, reqPlanDays));
       approvedUntilLabel = formatDateShortIst(newExpiryMillis);
-      const cleanNote = (note || `Approved — Valid until ${approvedUntilLabel}`).slice(0, 240);
+      const cleanNote = (note || `Approved (${reqPlanLabel}) — Valid until ${approvedUntilLabel}`).slice(0, 240);
 
       tx.update(reqRef, {
         status: "APPROVED",
@@ -1464,8 +1499,8 @@ async function approveUtrRequest(req, note, btn) {
         ownerUid: req.ownerUid,
         memberUids,
         type: "SUBSCRIPTION_APPROVED",
-        title: "Subscription Activated!",
-        message: `Your payment (UTR ${req.utrNumber}) is verified. Monthly plan active until ${approvedUntilLabel} (1st of month).`.slice(
+        title: "SHOPBOARD Plan Activated!",
+        message: `Your payment (UTR ${req.utrNumber}) is verified. ${reqPlanLabel} plan active until ${approvedUntilLabel}.`.slice(
           0,
           400
         ),
@@ -1555,6 +1590,9 @@ function populateConfigForms() {
   els.cfgUpiId.value = cfg.ownerUpiId || "";
   els.cfgUpiName.value = cfg.ownerUpiName || "";
   els.cfgPlanPrice.value = Number(cfg.planPriceInr) || 299;
+  if (els.cfgHalfYearlyPrice) els.cfgHalfYearlyPrice.value = Number(cfg.halfYearlyPriceInr) || 1699;
+  if (els.cfgYearlyPrice) els.cfgYearlyPrice.value = Number(cfg.yearlyPriceInr) || 2999;
+  if (els.cfgWebDashboardUrl) els.cfgWebDashboardUrl.value = cfg.webDashboardBaseUrl || "";
   els.cfgTrialDays.value = clampTrialDays(cfg.trialDays);
   els.cfgInstructions.value = cfg.instructions || "";
   state.pendingQrBase64 = cfg.ownerUpiQrBase64 || "";
@@ -1610,15 +1648,16 @@ function syncFormIndicators() {
 }
 
 function updateBillingPreview() {
-  const upiId = els.cfgUpiId.value.trim() || "myshop.billing@upi";
-  const upiName = els.cfgUpiName.value.trim() || "My Shop Software Technologies";
+  const upiId = els.cfgUpiId.value.trim() || "shopboard.billing@upi";
+  const upiName = els.cfgUpiName.value.trim() || "SHOPBOARD Software Technologies";
   const price = Math.max(1, Math.round(Number(els.cfgPlanPrice.value) || 299));
+  const halfYearlyPrice = Math.max(1, Math.round(Number(els.cfgHalfYearlyPrice?.value) || 1699));
+  const yearlyPrice = Math.max(1, Math.round(Number(els.cfgYearlyPrice?.value) || 2999));
   const trialDays = clampTrialDays(els.cfgTrialDays.value);
-  const nextFirstLabel = formatDateShortIst(nextFirstOfMonthIstMillis(Date.now(), 1));
   const instructions = els.cfgInstructions.value.trim();
   const qrSrc = toBase64ImageSrc(state.pendingQrBase64);
 
-  els.previewPriceTitle.textContent = `Pay ₹${price} • Monthly (Till ${nextFirstLabel})`;
+  els.previewPriceTitle.textContent = `${formatInr(price)}/30d • ${formatInr(halfYearlyPrice)}/180d • ${formatInr(yearlyPrice)}/365d`;
   els.previewTrialLabel.textContent =
     trialDays === 0
       ? "Free trial disabled — paid subscription required"
@@ -1645,9 +1684,19 @@ function updateBillingPreview() {
   }
 }
 
-[els.cfgUpiId, els.cfgUpiName, els.cfgPlanPrice, els.cfgTrialDays, els.cfgInstructions].forEach((input) => {
-  input.addEventListener("input", updateBillingPreview);
-});
+[
+  els.cfgUpiId,
+  els.cfgUpiName,
+  els.cfgPlanPrice,
+  els.cfgHalfYearlyPrice,
+  els.cfgYearlyPrice,
+  els.cfgTrialDays,
+  els.cfgInstructions,
+]
+  .filter(Boolean)
+  .forEach((input) => {
+    input.addEventListener("input", updateBillingPreview);
+  });
 
 document.querySelectorAll(".cfg-trial-chip").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -1754,8 +1803,12 @@ function buildFullAppConfigPayload(overrides = {}) {
     ownerUpiId: String(overrides.ownerUpiId ?? cur.ownerUpiId ?? DEFAULT_APP_CONFIG.ownerUpiId).trim().slice(0, 100),
     ownerUpiName: String(overrides.ownerUpiName ?? cur.ownerUpiName ?? DEFAULT_APP_CONFIG.ownerUpiName).trim().slice(0, 100),
     ownerUpiQrBase64: String(overrides.ownerUpiQrBase64 ?? cur.ownerUpiQrBase64 ?? ""),
-    planPriceInr: Math.max(1, Math.min(100000, Math.round(Number(overrides.planPriceInr ?? cur.planPriceInr ?? 299)))),
+    planPriceInr: Math.max(1, Math.min(500000, Math.round(Number(overrides.planPriceInr ?? cur.planPriceInr ?? 299)))),
     planDays: Math.max(1, Math.min(3650, Math.round(Number(overrides.planDays ?? cur.planDays ?? 30)))),
+    halfYearlyPriceInr: Math.max(1, Math.min(500000, Math.round(Number(overrides.halfYearlyPriceInr ?? cur.halfYearlyPriceInr ?? 1699)))),
+    halfYearlyDays: Math.max(1, Math.min(3650, Math.round(Number(overrides.halfYearlyDays ?? cur.halfYearlyDays ?? 180)))),
+    yearlyPriceInr: Math.max(1, Math.min(500000, Math.round(Number(overrides.yearlyPriceInr ?? cur.yearlyPriceInr ?? 2999)))),
+    yearlyDays: Math.max(1, Math.min(3650, Math.round(Number(overrides.yearlyDays ?? cur.yearlyDays ?? 365)))),
     trialDays: clampTrialDays(overrides.trialDays ?? cur.trialDays ?? 7),
     instructions: String(overrides.instructions ?? cur.instructions ?? DEFAULT_APP_CONFIG.instructions).trim().slice(0, 600),
     maintenanceMode: Boolean(overrides.maintenanceMode ?? cur.maintenanceMode ?? false),
@@ -1767,6 +1820,7 @@ function buildFullAppConfigPayload(overrides = {}) {
     updateNotes: String(overrides.updateNotes ?? cur.updateNotes ?? "").trim().slice(0, 500),
     telegramWebhookUrl: String(overrides.telegramWebhookUrl ?? cur.telegramWebhookUrl ?? "").trim().slice(0, 500),
     adminPanelUrl: String(overrides.adminPanelUrl ?? cur.adminPanelUrl ?? "").trim().slice(0, 500),
+    webDashboardBaseUrl: String(overrides.webDashboardBaseUrl ?? cur.webDashboardBaseUrl ?? "").trim().slice(0, 500),
     notifyOnNewAccount: Boolean(overrides.notifyOnNewAccount ?? (cur.notifyOnNewAccount !== false)),
     notifyOnUtrSubmit: Boolean(overrides.notifyOnUtrSubmit ?? (cur.notifyOnUtrSubmit !== false)),
     updatedAt: serverTimestamp(),
@@ -1778,13 +1832,22 @@ els.billingForm.addEventListener("submit", async (e) => {
   const upiId = els.cfgUpiId.value.trim();
   const upiName = els.cfgUpiName.value.trim();
   const price = Math.round(Number(els.cfgPlanPrice.value));
+  const halfYearlyPrice = Math.round(Number(els.cfgHalfYearlyPrice?.value || 1699));
+  const yearlyPrice = Math.round(Number(els.cfgYearlyPrice?.value || 2999));
+  const webDashboardBaseUrl = (els.cfgWebDashboardUrl?.value || "").trim();
   const trialDays = Math.round(Number(els.cfgTrialDays.value));
   const instructions = els.cfgInstructions.value.trim();
 
   if (upiId.length < 3) return showToast("UPI ID must be at least 3 characters.", "error");
   if (!upiName) return showToast("Beneficiary name is required.", "error");
-  if (!Number.isInteger(price) || price < 1 || price > 100000)
-    return showToast("Plan price must be between ₹1 and ₹100,000.", "error");
+  if (!Number.isInteger(price) || price < 1 || price > 500000)
+    return showToast("Monthly plan price must be between ₹1 and ₹500,000.", "error");
+  if (!Number.isInteger(halfYearlyPrice) || halfYearlyPrice < 1 || halfYearlyPrice > 500000)
+    return showToast("Half Yearly plan price must be between ₹1 and ₹500,000.", "error");
+  if (!Number.isInteger(yearlyPrice) || yearlyPrice < 1 || yearlyPrice > 500000)
+    return showToast("Yearly plan price must be between ₹1 and ₹500,000.", "error");
+  if (webDashboardBaseUrl && !webDashboardBaseUrl.startsWith("https://"))
+    return showToast("Owner Web Dashboard Base URL must start with https://", "error");
   if (!Number.isInteger(trialDays) || trialDays < 0 || trialDays > 90)
     return showToast("Free trial days must be between 0 and 90.", "error");
   if (!instructions) return showToast("Payment instructions are required.", "error");
@@ -1798,11 +1861,16 @@ els.billingForm.addEventListener("submit", async (e) => {
       ownerUpiQrBase64: state.pendingQrBase64,
       planPriceInr: price,
       planDays: 30,
+      halfYearlyPriceInr: halfYearlyPrice,
+      halfYearlyDays: 180,
+      yearlyPriceInr: yearlyPrice,
+      yearlyDays: 365,
+      webDashboardBaseUrl,
       trialDays,
       instructions,
     });
     await setDoc(doc(db, "appConfig", APP_CONFIG_DOC_ID), payload);
-    showToast(`Synced! Default Free Trial = ${trialDays} day${trialDays === 1 ? "" : "s"} & UPI QR live.`);
+    showToast(`Synced! 3 Plans, Free Trial (${trialDays}d), UPI QR & Web URL live on all SHOPBOARD apps.`);
   } catch (err) {
     showToast(`Failed to publish: ${formatFirestoreError(err)}`, "error");
   } finally {
@@ -2271,8 +2339,8 @@ async function setShopSuspended(shop, suspend) {
       type: suspend ? "SUBSCRIPTION_EXPIRED" : "SUBSCRIPTION_APPROVED",
       title: suspend ? "Account Suspended by Admin" : "Account Reactivated",
       message: suspend
-        ? "Your My Shop access has been paused by Admin. Please contact support."
-        : "Your My Shop access has been restored by Admin.",
+        ? "Your SHOPBOARD access has been paused by Admin. Please contact support."
+        : "Your SHOPBOARD access has been restored by Admin.",
       referenceId: shopId,
       read: false,
       createdAt: serverTimestamp(),
@@ -2285,7 +2353,7 @@ async function setShopSuspended(shop, suspend) {
 }
 
 // ============================================================================
-// System, Maintenance Mode & App Version Control (VastraOS)
+// System, Maintenance Mode & App Version Control (SHOPBOARD)
 // ============================================================================
 
 els.sysMaintToggle.addEventListener("change", () => {
@@ -2349,7 +2417,7 @@ els.systemForm.addEventListener("submit", async (e) => {
     askConfirm({
       title: "Enable Maintenance Mode?",
       message:
-        "This will immediately lock all online My Shop Android users behind the Maintenance Screen until you turn it back off.",
+        "This will immediately lock all online SHOPBOARD Android users behind the Maintenance Screen until you turn it back off.",
       okLabel: "Enable Maintenance Mode",
       okClass: "btn-danger",
       onConfirm: doSave,
@@ -2368,7 +2436,7 @@ function syncReleaseVastraToggleVisibility() {
   const syncable = slot === "VASTRAOS";
   els.relSyncVastraRow.classList.toggle("hidden", !syncable);
   if (els.relSyncTitle) {
-    els.relSyncTitle.textContent = "Also Sync to My Shop In-App Updater";
+    els.relSyncTitle.textContent = "Also Sync to SHOPBOARD In-App Updater";
   }
 }
 
@@ -2377,7 +2445,7 @@ els.relProjectSlot.addEventListener("change", () => {
     els.relCategory.value = "GAME";
   } else if (els.relProjectSlot.value === "VASTRAOS") {
     els.relCategory.value = "APP";
-    if (!els.relAppName.value.trim()) els.relAppName.value = "My Shop";
+    if (!els.relAppName.value.trim()) els.relAppName.value = "SHOPBOARD";
   }
   syncReleaseVastraToggleVisibility();
 });
@@ -2735,8 +2803,8 @@ function buildAppsScriptCode() {
       : "");
 
   return `// =====================================================================
-// My Shop Admin — 24/7 Telegram Relay (Google Apps Script)
-// Powers My Shop + future Sarfu Techno Apps from one webhook.
+// SHOPBOARD Admin — 24/7 Telegram Relay (Google Apps Script)
+// Powers SHOPBOARD + future Sarfu Techno Apps from one webhook.
 // Keep this script private in your Google account. Never share BOT_TOKEN.
 // =====================================================================
 
@@ -2746,7 +2814,7 @@ var DEFAULT_ADMIN_PANEL_URL = ${jsStringLiteral(fallbackAdminUrl)};
 
 function doGet() {
   return ContentService
-    .createTextOutput("My Shop Admin 24/7 Telegram Webhook is active.")
+    .createTextOutput("SHOPBOARD Admin 24/7 Telegram Webhook is active.")
     .setMimeType(ContentService.MimeType.TEXT);
 }
 
@@ -2758,7 +2826,7 @@ function doPost(e) {
       ? data.adminPanelUrl
       : DEFAULT_ADMIN_PANEL_URL;
 
-    var text = formatMyShopMessage_(data);
+    var text = formatShopboardMessage_(data);
     sendTelegram_(text, adminUrl);
 
     return ContentService
@@ -2778,9 +2846,9 @@ function esc_(v) {
     .replace(/>/g, "&gt;");
 }
 
-function formatMyShopMessage_(d) {
+function formatShopboardMessage_(d) {
   var ev = String(d.event || "");
-  var project = esc_(d.projectName || "My Shop");
+  var project = esc_(d.projectName || "SHOPBOARD");
   var time = esc_(d.timestampIst || Utilities.formatDate(new Date(), "Asia/Kolkata", "dd MMM yyyy, hh:mm a") + " IST");
 
   if (ev === "NEW_UTR_SUBMITTED" || ev === "NEW_PAYMENT_SUBMITTED") {
@@ -2791,12 +2859,12 @@ function formatMyShopMessage_(d) {
       "🏪 <b>Shop / User:</b> " + esc_(d.shopName || d.userName || "—"),
       "👤 <b>Owner:</b> " + esc_(d.ownerName || "—"),
       "📱 <b>Mobile:</b> <code>" + esc_(d.mobileNumber || "—") + "</code>",
-      "💰 <b>Amount:</b> ₹" + esc_(d.amountInr || 299) + " (Monthly — Till 1st)",
+      "💰 <b>Plan &amp; Amount:</b> ₹" + esc_(d.amountInr || 299) + " (" + esc_(d.planLabel || "Monthly — 30 Days") + ")",
       "🧾 <b>UTR:</b> <code>" + esc_(d.utrNumber || "—") + "</code>",
       "📎 <b>Receipt:</b> " + (d.hasReceipt ? "Attached ✅" : "UTR Text Only"),
       "🕒 <b>Time:</b> " + time,
       "",
-      "Tap below to verify &amp; approve in My Shop Admin."
+      "Tap below to verify &amp; approve in SHOPBOARD Admin."
     ].join("\\n");
   }
 
@@ -2844,10 +2912,10 @@ function formatMyShopMessage_(d) {
   }
 
   return [
-    "✅ <b>My Shop Admin Telegram Bot Connected!</b>",
+    "✅ <b>SHOPBOARD Admin Telegram Bot Connected!</b>",
     "📦 <b>Project:</b> " + project,
     "",
-    "Your 24/7 webhook relay is working for My Shop and future Apps.",
+    "Your 24/7 webhook relay is working for SHOPBOARD and future Apps.",
     "🕒 <b>Time:</b> " + time
   ].join("\\n");
 }
@@ -2862,7 +2930,7 @@ function sendTelegram_(htmlText, adminUrl) {
   if (adminUrl && adminUrl.indexOf("https://") === 0) {
     payload.reply_markup = {
       inline_keyboard: [[
-        { text: "🔗 Open My Shop Admin", url: adminUrl }
+        { text: "🔗 Open SHOPBOARD Admin", url: adminUrl }
       ]]
     };
   }
@@ -2932,7 +3000,7 @@ els.tgTestBtn.addEventListener("click", async () => {
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify({
         event: "TEST_NOTIFICATION",
-        projectName: "My Shop Admin",
+        projectName: "SHOPBOARD Admin",
         adminPanelUrl: adminUrl,
         timestampIst: formatDateTime(Date.now()) + " IST",
       }),
@@ -2957,7 +3025,7 @@ els.telegramForm.addEventListener("submit", async (e) => {
     return showToast("Webhook URL must start with https://", "error");
   }
   if (adminUrl && !adminUrl.startsWith("https://")) {
-    return showToast("My Shop Admin URL must start with https://", "error");
+    return showToast("SHOPBOARD Admin URL must start with https://", "error");
   }
 
   els.saveTelegramBtn.disabled = true;
@@ -2972,7 +3040,7 @@ els.telegramForm.addEventListener("submit", async (e) => {
     await setDoc(doc(db, "appConfig", APP_CONFIG_DOC_ID), payload);
     showToast(
       webhookUrl
-        ? "Telegram 24/7 webhook synced live for My Shop!"
+        ? "Telegram 24/7 webhook synced live for SHOPBOARD!"
         : "Telegram webhook cleared & synced."
     );
   } catch (err) {

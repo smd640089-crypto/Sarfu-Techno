@@ -1,7 +1,8 @@
 /**
- * My Shop Admin — Firebase Web Configuration
+ * SHOPBOARD Admin — Firebase Web Configuration
  * Connected directly to the named Cloud Firestore database so all
- * My Shop & Public Storefront updates sync live without changing existing schema.
+ * SHOPBOARD, Owner Web Dashboard & Public Storefront updates sync live
+ * without changing existing schema.
  */
 export const FIREBASE_CONFIG = {
   apiKey: "AIzaSyCr-trujUZHUzux-gODezY4_r0i6oIojG8",
@@ -23,16 +24,20 @@ export const PUBLIC_RELEASES_COLLECTION = "publicReleases";
 
 export const DEFAULT_APP_CONFIG = {
   ownerUpiId: "vastraos.billing@upi",
-  ownerUpiName: "My Shop Software Technologies",
+  ownerUpiName: "SHOPBOARD Software Technologies",
   ownerUpiQrBase64: "",
   planPriceInr: 299,
   planDays: 30,
+  halfYearlyPriceInr: 1699,
+  halfYearlyDays: 180,
+  yearlyPriceInr: 2999,
+  yearlyDays: 365,
   trialDays: 7,
   instructions:
-    "Pay ₹299 to My Shop UPI ID using any UPI app, then enter the 12-digit UTR / Reference number below. Admin verification activates your plan until the 1st of next month.",
+    "Select your SHOPBOARD plan (Monthly ₹299 / Half Yearly ₹1,699 / Yearly ₹2,999), pay via UPI QR or UPI ID, and submit your 12-digit UTR number below for instant activation.",
   maintenanceMode: false,
   maintenanceMessage:
-    "My Shop is currently undergoing scheduled maintenance. Please check back shortly.",
+    "SHOPBOARD is currently undergoing scheduled maintenance. Please check back shortly.",
   latestAppVersionCode: 1,
   latestAppVersionName: "1.0",
   minSupportedVersionCode: 1,
@@ -40,6 +45,7 @@ export const DEFAULT_APP_CONFIG = {
   updateNotes: "",
   telegramWebhookUrl: "",
   adminPanelUrl: "",
+  webDashboardBaseUrl: "",
   notifyOnNewAccount: true,
   notifyOnUtrSubmit: true,
 };
