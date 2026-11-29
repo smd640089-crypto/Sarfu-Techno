@@ -3,18 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Sarfu Techno — Official App &amp; Game Downloads • SHOPBOARD Admin</title>
-  <meta name="description" content="Download official latest Android APK updates for SHOPBOARD and Sarfu Techno apps &amp; games, and access the SHOPBOARD Admin owner console." />
+  <title>SHOPBOARD — Owner Web Dashboard • Control Center of Your Business</title>
+  <meta name="description" content="SHOPBOARD live-synced Owner Web Dashboard. Monitor real-time revenue, profit, UPI verification, staff sales & bargain discounts, inventory, and expenses from any browser." />
   <meta name="theme-color" content="#6D28D9" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="icon" type="image/png" href="./my-shop-icon.png" />
   <link rel="stylesheet" href="./styles.css" />
   <script>
     (function () {
       try {
-        var saved = localStorage.getItem("vastraos_admin_theme");
+        var saved = localStorage.getItem("shopboard_web_theme");
         if (saved === "dark" || saved === "light") {
           document.documentElement.setAttribute("data-theme", saved);
         } else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
@@ -25,1329 +24,361 @@
   </script>
 </head>
 <body>
-  <!-- Floating Top-Center Toast Stack -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <!-- ===================================================================== -->
-  <!-- PUBLIC STOREFRONT VIEW (Top-First Downloads — Zero Login Required)    -->
+  <!-- OWNER LOGIN VIEW (Strict Owner-Only Google Sign-In Gate)              -->
   <!-- ===================================================================== -->
-  <main id="public-view" class="public-view">
-    <header class="public-topbar">
-      <div class="public-topbar-inner">
-        <div class="brand-inline">
-          <div class="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 32 32" fill="none">
-              <path d="M16 4.5 26 10.2v11.6L16 27.5 6 21.8V10.2L16 4.5Zm0 4.6-6 3.4v7l6 3.4 6-3.4v-7l-6-3.4Z" fill="currentColor"/>
-            </svg>
-          </div>
-          <div>
-            <div class="brand-title">Sarfu Techno</div>
-            <div class="brand-sub">Official App &amp; Game Store</div>
-          </div>
-        </div>
-
-        <div class="public-topbar-actions">
-          <button type="button" class="icon-btn theme-toggle-btn" title="Toggle light/dark theme" aria-label="Toggle theme">
-            <svg class="theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="4"></circle>
-              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
-            </svg>
-            <svg class="theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-            </svg>
-          </button>
-
-          <button type="button" id="return-admin-btn" class="btn btn-emerald btn-sm hidden">
-            Back to SHOPBOARD Admin
-          </button>
-
-          <button type="button" id="open-admin-login-btn" class="btn btn-primary btn-sm">
-            <svg class="btn-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-            </svg>
-            <span>Admin Login</span>
-          </button>
+  <main id="auth-view" class="auth-view">
+    <div class="auth-topbar">
+      <div class="brand-row">
+        <div class="brand-badge" aria-hidden="true">S</div>
+        <div>
+          <div class="brand-name">SHOPBOARD</div>
+          <div class="brand-tag">Control Center of Your Business</div>
         </div>
       </div>
-    </header>
-
-    <div class="public-container">
-      <!-- Storefront Hero Banner -->
-      <section class="store-hero anim-rise">
-        <div class="store-hero-content">
-          <div class="store-hero-badge">
-            <span class="pulse-dot"></span>
-            <span>OFFICIAL SARFU TECHNO RELEASES</span>
-          </div>
-          <h1>Download Latest Apps &amp; Games</h1>
-          <p class="store-hero-sub">
-            Get verified, up-to-date Android APKs for SHOPBOARD and Sarfu Techno apps &amp; games — direct 1-tap download with no sign-in required.
-          </p>
-        </div>
-        <div class="store-hero-stats">
-          <div class="store-stat-pill">
-            <strong id="store-total-count">0</strong>
-            <span>Live Releases</span>
-          </div>
-          <div class="store-stat-pill">
-            <strong>Direct APK</strong>
-            <span>Instant Download</span>
-          </div>
-        </div>
-      </section>
-
-      <!-- Storefront Filters & Search -->
-      <div class="toolbar store-toolbar">
-        <div class="filter-pills" id="store-filter-pills">
-          <button type="button" class="filter-pill active" data-store-filter="ALL">All <span id="store-count-all">0</span></button>
-          <button type="button" class="filter-pill" data-store-filter="APP">Apps <span id="store-count-app">0</span></button>
-          <button type="button" class="filter-pill" data-store-filter="GAME">Games <span id="store-count-game">0</span></button>
-          <button type="button" class="filter-pill" data-store-filter="TOOL">Tools <span id="store-count-tool">0</span></button>
-        </div>
-        <div class="search-wrap">
-          <input type="search" id="store-search-input" class="input" placeholder="Search app, game, or version..." />
-        </div>
-      </div>
-
-      <!-- Public Releases Grid -->
-      <section id="public-releases-grid" class="store-grid" aria-live="polite">
-        <div class="panel empty-state" style="grid-column:1/-1">Loading official releases...</div>
-      </section>
-
-      <footer class="store-footer">
-        <div>&copy; <span id="store-year">2026</span> <strong>Sarfu Techno</strong> &middot; Official verified releases only.</div>
-        <div class="muted-note">Install directly on Android &bull; Owner console restricted to authorized Sarfu Techno admin.</div>
-      </footer>
+      <button type="button" class="icon-btn theme-toggle-btn" title="Toggle theme" aria-label="Toggle light or dark theme">
+        <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path></svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+      </button>
     </div>
-  </main>
 
-  <!-- ===================================================================== -->
-  <!-- MY SHOP ADMIN LOGIN MODAL (Authorized Admin: Sarfu Techno)            -->
-  <!-- ===================================================================== -->
-  <div id="admin-login-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="admin-login-title">
-    <section class="auth-card auth-modal-card">
-      <button type="button" class="icon-btn modal-close auth-modal-close" data-close-modal="admin-login-modal" aria-label="Close login modal">&times;</button>
-      <div class="auth-badge">RESTRICTED OWNER CONSOLE</div>
-      <div class="auth-logo-wrap">
-        <div class="brand-mark brand-mark-lg brand-mark-img">
-          <img src="./my-shop-icon.png" alt="SHOPBOARD logo" />
-        </div>
+    <section class="auth-card">
+      <div class="owner-only-pill">OWNER ONLY &bull; LIVE SYNCED</div>
+      <div class="auth-emblem" aria-hidden="true">
+        <svg viewBox="0 0 36 36" fill="none">
+          <rect x="2" y="2" width="32" height="32" rx="10" fill="url(#sbGrad)" />
+          <path d="M10 23h4v-5h-4v5Zm6 0h4V13h-4v10Zm6 0h4v-8h-4v8Z" fill="#fff" />
+          <defs>
+            <linearGradient id="sbGrad" x1="2" y1="2" x2="34" y2="34" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#7C3AED" />
+              <stop offset="1" stop-color="#4C1D95" />
+            </linearGradient>
+          </defs>
+        </svg>
       </div>
-      <h1 id="admin-login-title">SHOPBOARD Admin</h1>
+      <h1>SHOPBOARD Web Dashboard</h1>
       <p class="auth-subtitle">
-        Owner console for SHOPBOARD — Control Center of Your Business, live APK releases, and 24/7 Telegram alerts.
+        Sign in with the same <strong>Google Account</strong> used as <strong>Shop Owner</strong> in your SHOPBOARD Android app. Monitor live sales, profit, UPI verifications, staff discounts, and stock from laptop or phone.
       </p>
 
-      <div id="auth-error-box" class="alert-box alert-danger hidden" role="alert"></div>
+      <div id="requested-shop-pill" class="info-chip hidden"></div>
+      <div id="auth-error" class="alert alert-danger hidden" role="alert"></div>
 
-      <div id="unauthorized-domain-guide" class="alert-box alert-warning hidden">
-        <div class="alert-title">One-Time Firebase Domain Setup Required</div>
-        <p>Firebase Auth blocked sign-in because this host is not yet listed under Authorized Domains:</p>
-        <div class="copy-row">
-          <code id="current-hostname-code"></code>
-          <button type="button" id="copy-hostname-btn" class="btn btn-sm btn-secondary">Copy Domain</button>
-        </div>
-        <ol class="mini-steps">
-          <li>Open <strong>Firebase Console</strong> &rarr; Project <code>gen-lang-client-0802920972</code></li>
-          <li>Go to <strong>Authentication &rarr; Settings &rarr; Authorized domains</strong></li>
-          <li>Click <strong>Add domain</strong>, paste the hostname above, and reload this page.</li>
-        </ol>
+      <div id="auth-domain-help" class="alert alert-warning hidden">
+        <strong>One-Time Firebase Authorized Domain Setup:</strong>
+        <p>Add <code id="auth-hostname"></code> under Firebase Console &rarr; Authentication &rarr; Settings &rarr; Authorized domains, then reload.</p>
       </div>
 
-      <button type="button" id="google-signin-btn" class="btn btn-primary btn-lg btn-full">
+      <button type="button" id="owner-signin-btn" class="btn btn-primary btn-lg btn-full">
         <svg class="google-g" viewBox="0 0 24 24" aria-hidden="true">
           <path fill="#fff" d="M21.8 10.23h-9.6v3.72h5.52c-.24 1.32-.99 2.44-2.1 3.19v2.64h3.4c1.99-1.83 3.14-4.53 3.14-7.72 0-.63-.06-1.24-.16-1.83z"/>
           <path fill="#fff" opacity=".88" d="M12.2 22c2.84 0 5.22-.94 6.96-2.55l-3.4-2.64c-.94.63-2.14 1.01-3.56 1.01-2.74 0-5.06-1.85-5.89-4.34H2.8v2.73C4.53 19.65 8.08 22 12.2 22z"/>
           <path fill="#fff" opacity=".78" d="M6.31 13.48a6.06 6.06 0 0 1 0-3.84V6.91H2.8a10.17 10.17 0 0 0 0 9.3l3.51-2.73z"/>
           <path fill="#fff" opacity=".95" d="M12.2 5.3c1.55 0 2.94.53 4.03 1.58l3.02-3.02C17.41 2.15 15.04 1.12 12.2 1.12 8.08 1.12 4.53 3.47 2.8 6.91l3.51 2.73c.83-2.49 3.15-4.34 5.89-4.34z"/>
         </svg>
-        <span id="google-signin-label">Sign in with Google</span>
+        <span id="owner-signin-label">Owner Sign in with Google</span>
       </button>
 
-      <div class="auth-meta">
-        <span>Authorized Admin:</span>
-        <code>Sarfu Techno</code>
+      <div class="auth-security-note">
+        Zero-Trust Security: Staff members cannot open this web dashboard. Only verified Shop Owners can view profit, cost margins, and UPI verification controls.
       </div>
+      <div class="powered-footer">Powered By Sarfu Tech</div>
     </section>
-  </div>
+  </main>
 
   <!-- ===================================================================== -->
-  <!-- MY SHOP ADMIN — OWNER CONSOLE SHELL                                   -->
+  <!-- OWNER DASHBOARD SHELL                                                 -->
   <!-- ===================================================================== -->
-  <div id="app-shell" class="app-shell hidden">
-    <!-- Desktop Sidebar -->
-    <aside class="sidebar" aria-label="SHOPBOARD Admin navigation">
-      <div class="sidebar-header">
-        <div class="brand-inline">
-          <div class="brand-mark brand-mark-img">
-            <img src="./my-shop-icon.png" alt="SHOPBOARD logo" />
+  <div id="dashboard-shell" class="dashboard-shell hidden">
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand-badge sm" aria-hidden="true">S</div>
+        <div>
+          <div class="shop-heading-row">
+            <h1 id="shop-name-heading">SHOPBOARD</h1>
+            <span class="pill pill-live"><span class="live-dot"></span> Live Synced</span>
+            <span id="sub-status-pill" class="pill pill-neutral">Checking Plan...</span>
           </div>
-          <div>
-            <div class="brand-title">SHOPBOARD</div>
-            <div class="brand-sub">Admin Console</div>
-          </div>
-        </div>
-      </div>
-
-      <nav class="sidebar-nav">
-        <div class="nav-section-label">COMMAND CENTER</div>
-
-        <button type="button" class="nav-item active" data-tab="hub">
-          <span class="nav-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
-              <polyline points="9 22 9 12 15 12 15 22"></polyline>
-            </svg>
-          </span>
-          <span class="nav-label">SHOPBOARD Hub</span>
-        </button>
-
-        <button type="button" class="nav-item" data-tab="releases">
-          <span class="nav-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-              <polyline points="17 8 12 3 7 8"></polyline>
-              <line x1="12" y1="3" x2="12" y2="15"></line>
-            </svg>
-          </span>
-          <span class="nav-label">Releases &amp; APKs</span>
-          <span id="nav-releases-count" class="nav-count">0</span>
-        </button>
-
-        <button type="button" class="nav-item" data-open-telegram="true">
-          <span class="nav-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="m22 2-7 20-4-9-9-4Z"></path>
-              <path d="M22 2 11 13"></path>
-            </svg>
-          </span>
-          <span class="nav-label">Telegram 24/7</span>
-          <span id="nav-tg-dot" class="status-dot-amber" title="Telegram status"></span>
-        </button>
-
-        <div class="nav-section-label">SHOPBOARD APP</div>
-
-        <button type="button" class="nav-item" data-tab="overview">
-          <span class="nav-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
-              <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
-              <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
-              <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
-            </svg>
-          </span>
-          <span class="nav-label">SHOPBOARD Overview</span>
-        </button>
-
-        <button type="button" class="nav-item" data-tab="approvals">
-          <span class="nav-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-              <path d="m9 12 2 2 4-4"></path>
-            </svg>
-          </span>
-          <span class="nav-label">UTR Approvals</span>
-          <span id="nav-pending-badge" class="nav-badge hidden">0</span>
-        </button>
-
-        <button type="button" class="nav-item" data-tab="billing">
-          <span class="nav-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="3" y="3" width="7" height="7" rx="1"></rect>
-              <rect x="14" y="3" width="7" height="7" rx="1"></rect>
-              <rect x="3" y="14" width="7" height="7" rx="1"></rect>
-              <path d="M14 14h3v3h-3zM20 14v3h-3M14 20h3M20 20h.01"></path>
-            </svg>
-          </span>
-          <span class="nav-label">Billing, Trial &amp; QR</span>
-        </button>
-
-        <button type="button" class="nav-item" data-tab="shops">
-          <span class="nav-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"></path>
-              <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path>
-              <path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"></path>
-              <path d="M2 7h20"></path>
-            </svg>
-          </span>
-          <span class="nav-label">All Shops</span>
-          <span id="nav-shops-count" class="nav-count">0</span>
-        </button>
-
-        <button type="button" class="nav-item" data-tab="system">
-          <span class="nav-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="4" y1="21" x2="4" y2="14"></line>
-              <line x1="4" y1="10" x2="4" y2="3"></line>
-              <line x1="12" y1="21" x2="12" y2="12"></line>
-              <line x1="12" y1="8" x2="12" y2="3"></line>
-              <line x1="20" y1="21" x2="20" y2="16"></line>
-              <line x1="20" y1="12" x2="20" y2="3"></line>
-              <line x1="1" y1="14" x2="7" y2="14"></line>
-              <line x1="9" y1="8" x2="15" y2="8"></line>
-              <line x1="17" y1="16" x2="23" y2="16"></line>
-            </svg>
-          </span>
-          <span class="nav-label">System &amp; Updates</span>
-          <span id="nav-maint-dot" class="status-dot-danger hidden" title="Maintenance Mode ON"></span>
-        </button>
-
-      </nav>
-
-      <div class="sidebar-footer">
-        <button type="button" id="sidebar-view-store-btn" class="btn btn-secondary btn-sm btn-full">
-          View Public Storefront
-        </button>
-        <div class="admin-chip">
-          <div class="admin-avatar" id="admin-avatar">S</div>
-          <div class="admin-info">
-            <div class="admin-name" id="admin-display-name">Sarfu Techno</div>
-            <div class="admin-email" id="admin-email-label">Authorized Owner</div>
+          <div class="shop-meta-sub">
+            <span id="shop-meta-line">Owner Control Center</span>
+            <select id="shop-switcher" class="shop-switcher hidden" aria-label="Select shop"></select>
           </div>
         </div>
       </div>
-    </aside>
 
-    <!-- Main Workspace Column -->
-    <div class="workspace">
-      <header class="topbar">
-        <div class="topbar-left">
-          <button type="button" id="topbar-back-hub-btn" class="btn btn-secondary btn-sm hidden" title="Return to SHOPBOARD Hub">
-            &larr; Hub
-          </button>
-          <div id="topbar-brand-dot" class="mobile-brand-dot">
-            <img src="./my-shop-icon.png" alt="SHOPBOARD" />
-          </div>
-          <div class="topbar-title-group">
-            <h2 id="page-title">SHOPBOARD Hub</h2>
-            <div class="topbar-pills">
-              <span id="live-status-chip" class="pill pill-success pill-compact">
-                <span class="pulse-dot"></span>
-                Live Synced
-              </span>
-              <span id="topbar-maint-chip" class="pill pill-danger pill-compact hidden">Maintenance ON</span>
-            </div>
-          </div>
+      <div class="topbar-right">
+        <div class="range-pills" id="range-pills" role="group" aria-label="Date range">
+          <button type="button" class="range-pill active" data-range="TODAY">Today</button>
+          <button type="button" class="range-pill" data-range="7D">7 Days</button>
+          <button type="button" class="range-pill" data-range="28D">28 Days</button>
+          <button type="button" class="range-pill" data-range="ALL">All Time</button>
         </div>
-        <div class="topbar-actions">
-          <button type="button" id="topbar-view-store-btn" class="icon-btn" title="Preview Public Downloads Store" aria-label="View Public Downloads">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:17px;height:17px">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-              <polyline points="7 10 12 15 17 10"></polyline>
-              <line x1="12" y1="15" x2="12" y2="3"></line>
-            </svg>
-          </button>
-          <button type="button" class="icon-btn theme-toggle-btn" title="Switch Light / Dark theme" aria-label="Toggle theme">
-            <svg class="theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="4"></circle>
-              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
-            </svg>
-            <svg class="theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-            </svg>
-          </button>
-          <button type="button" id="signout-btn" class="btn btn-secondary btn-sm signout-btn" title="Sign out">
-            <svg class="btn-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
-              <polyline points="16 17 21 12 16 7"></polyline>
-              <line x1="21" y1="12" x2="9" y2="12"></line>
-            </svg>
-            <span class="signout-label">Sign Out</span>
-          </button>
-        </div>
-      </header>
-
-      <!-- My Shop Sub-Navigation Bar (visible when inside My Shop project tabs) -->
-      <div id="vastraos-subnav" class="project-subnav hidden">
-        <div class="project-subnav-inner">
-          <button type="button" class="subnav-pill active" data-tab="overview">Overview</button>
-          <button type="button" class="subnav-pill" data-tab="approvals">UTR Approvals <span id="subnav-pending-badge" class="subnav-badge hidden">0</span></button>
-          <button type="button" class="subnav-pill" data-tab="billing">Billing &amp; Trial</button>
-          <button type="button" class="subnav-pill" data-tab="shops">All Shops</button>
-          <button type="button" class="subnav-pill" data-tab="system">System &amp; Updates</button>
-        </div>
+        <button type="button" id="copy-link-btn" class="btn btn-secondary btn-sm" title="Copy direct link to this shop dashboard">Copy Link</button>
+        <button type="button" class="icon-btn theme-toggle-btn" title="Toggle theme" aria-label="Toggle theme">
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path></svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+        </button>
+        <button type="button" id="signout-btn" class="btn btn-secondary btn-sm">Sign Out</button>
       </div>
+    </header>
 
-      <main class="content-area">
-        <!-- =============================================================== -->
-        <!-- TAB 0: MY SHOP HUB (Earnings ON TOP -> Control Decks)           -->
-        <!-- =============================================================== -->
-        <section id="tab-hub" class="tab-panel active">
-          <!-- TOP: UNIFIED TOTAL EARNINGS HERO -->
-          <section class="revenue-hero hub-earnings-hero anim-rise">
-            <div class="revenue-hero-top">
-              <div>
-                <div class="hero-eyebrow">SHOPBOARD &bull; APPROVED SUBSCRIPTION EARNINGS</div>
-                <div class="hero-value" id="hub-total-earnings">&#8377;0</div>
-                <div class="hero-sub" id="hub-earnings-sub">0 approved renewals across SHOPBOARD</div>
-              </div>
-              <button type="button" id="hub-telegram-chip" class="hero-status-chip" title="Open Shared Global Telegram 24/7 Engine">
-                <span id="hub-tg-dot" class="status-dot-amber"></span>
-                <span id="hub-tg-label">Global Telegram</span>
-              </button>
-            </div>
-
-            <div class="hub-hero-metrics">
-              <div class="hub-metric-pill">
-                <span class="hub-metric-label">Pending UTRs</span>
-                <strong id="hub-metric-pending">0</strong>
-              </div>
-              <div class="hub-metric-pill">
-                <span class="hub-metric-label">Active Paid</span>
-                <strong id="hub-metric-paid">0</strong>
-              </div>
-              <div class="hub-metric-pill">
-                <span class="hub-metric-label">Active Trials</span>
-                <strong id="hub-metric-trial">0</strong>
-              </div>
-              <div class="hub-metric-pill">
-                <span class="hub-metric-label">Public APKs</span>
-                <strong id="hub-metric-releases">0</strong>
-              </div>
-            </div>
-
-            <div class="hero-quick-actions">
-              <button type="button" class="hero-action-btn" data-goto-tab="releases">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                  <polyline points="17 8 12 3 7 8"></polyline>
-                  <line x1="12" y1="3" x2="12" y2="15"></line>
-                </svg>
-                <span>Publish New APK</span>
-              </button>
-              <button type="button" class="hero-action-btn" data-goto-tab="approvals">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-                  <path d="m9 12 2 2 4-4"></path>
-                </svg>
-                <span>Approve UTRs</span>
-              </button>
-              <button type="button" class="hero-action-btn" data-open-telegram="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="m22 2-7 20-4-9-9-4Z"></path>
-                  <path d="M22 2 11 13"></path>
-                </svg>
-                <span>Shared Telegram Bot</span>
-              </button>
-            </div>
-          </section>
-
-          <!-- DIRECTLY BELOW EARNINGS: ACTIVE CONTROL DECKS -->
-          <div class="section-heading-row">
-            <div>
-              <h3 class="section-heading">Active Controls</h3>
-              <p class="panel-desc">Control SHOPBOARD subscriptions (Monthly / Half Yearly / Yearly), free trials, maintenance switches, and instant public APK releases.</p>
-            </div>
-          </div>
-
-          <div class="project-slots-grid">
-            <!-- SLOT 1: SHOPBOARD (Active Full Control) -->
-            <button type="button" class="project-slot-card slot-active anim-rise" style="--delay: 40ms" data-goto-tab="overview">
-              <div class="slot-card-top">
-                <div class="slot-icon slot-icon-vastra">
-                  <img src="./my-shop-icon.png" alt="SHOPBOARD icon" />
-                </div>
-                <span class="pill pill-success pill-compact">LIVE ACTIVE</span>
-              </div>
-              <div class="slot-card-body">
-                <h4>SHOPBOARD</h4>
-                <p>Control Center of Your Business — live 3-plan UTR approvals, UPI QR, dynamic trial days, Owner Web Dashboard URL &amp; maintenance.</p>
-              </div>
-              <div class="slot-mini-stats">
-                <span><strong id="slot-vastra-shops">0</strong> Shops</span>
-                <span><strong id="slot-vastra-pending">0</strong> Pending</span>
-                <span><strong id="slot-vastra-trial">7d</strong> Trial</span>
-              </div>
-              <div class="slot-card-footer">
-                <span>Open SHOPBOARD Control</span>
-                <span aria-hidden="true">&rarr;</span>
-              </div>
-            </button>
-
-            <!-- SLOT 2: App & Game Releases Publisher (Active Global Storefront) -->
-            <button type="button" class="project-slot-card slot-releases anim-rise" style="--delay: 80ms" data-goto-tab="releases">
-              <div class="slot-card-top">
-                <div class="slot-icon slot-icon-releases" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                    <polyline points="17 8 12 3 7 8"></polyline>
-                    <line x1="12" y1="3" x2="12" y2="15"></line>
-                  </svg>
-                </div>
-                <span class="pill pill-primary pill-compact">PUBLIC STORE</span>
-              </div>
-              <div class="slot-card-body">
-                <h4>App &amp; Game Releases</h4>
-                <p>Publish instant zero-quota Google Drive, MediaFire, or Dropbox APK links to the public Sarfu Techno storefront — visitors download in 1 tap.</p>
-              </div>
-              <div class="slot-mini-stats">
-                <span><strong id="slot-releases-live">0</strong> Published</span>
-                <span><strong>Instant APK Link</strong></span>
-              </div>
-              <div class="slot-card-footer">
-                <span>Publish &amp; Manage APKs</span>
-                <span aria-hidden="true">&rarr;</span>
-              </div>
-            </button>
-          </div>
-        </section>
-
-        <!-- =============================================================== -->
-        <!-- TAB 1: MY SHOP OVERVIEW                                         -->
-        <!-- =============================================================== -->
-        <section id="tab-overview" class="tab-panel">
-          <!-- Executive Revenue Hero Card -->
-          <section class="revenue-hero anim-rise">
-            <div class="revenue-hero-top">
-              <div>
-                <div class="hero-eyebrow">SHOPBOARD APPROVED SUBSCRIPTION REVENUE</div>
-                <div class="hero-value" id="kpi-revenue">&#8377;0</div>
-                <div class="hero-sub" id="kpi-revenue-sub">0 approved renewals</div>
-              </div>
-              <button type="button" id="hero-telegram-chip" class="hero-status-chip" title="Open Shared Telegram Bot settings">
-                <span id="hero-tg-dot" class="status-dot-amber"></span>
-                <span id="hero-tg-label">Telegram Setup</span>
-              </button>
-            </div>
-            <div class="hero-quick-actions">
-              <button type="button" class="hero-action-btn" data-goto-tab="approvals">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-                  <path d="m9 12 2 2 4-4"></path>
-                </svg>
-                <span>Review UTRs</span>
-              </button>
-              <button type="button" class="hero-action-btn" data-goto-tab="billing">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <rect x="3" y="3" width="7" height="7" rx="1"></rect>
-                  <rect x="14" y="3" width="7" height="7" rx="1"></rect>
-                  <rect x="3" y="14" width="7" height="7" rx="1"></rect>
-                  <path d="M14 14h3v3h-3zM20 14v3h-3"></path>
-                </svg>
-                <span>Billing &amp; Trial</span>
-              </button>
-              <button type="button" class="hero-action-btn" data-open-telegram="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="m22 2-7 20-4-9-9-4Z"></path>
-                  <path d="M22 2 11 13"></path>
-                </svg>
-                <span>Telegram Bot</span>
-              </button>
-            </div>
-          </section>
-
-          <!-- Compact 2x2 KPI Bento Grid -->
-          <div class="kpi-bento-grid">
-            <button type="button" class="kpi-card kpi-amber kpi-interactive anim-rise" style="--delay: 40ms" data-kpi-jump="approvals:PENDING">
-              <div class="kpi-card-head">
-                <span class="kpi-icon-badge kpi-icon-amber" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="12" cy="12" r="10"></circle>
-                    <polyline points="12 6 12 12 16 14"></polyline>
-                  </svg>
-                </span>
-                <span class="kpi-arrow" aria-hidden="true">&rsaquo;</span>
-              </div>
-              <div class="kpi-value" id="kpi-pending">0</div>
-              <div class="kpi-label">Pending UTRs</div>
-              <div class="kpi-sub">Awaiting review</div>
-            </button>
-
-            <button type="button" class="kpi-card kpi-emerald kpi-interactive anim-rise" style="--delay: 80ms" data-kpi-jump="shops:ACTIVE">
-              <div class="kpi-card-head">
-                <span class="kpi-icon-badge kpi-icon-emerald" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
-                    <polyline points="22 4 12 14.01 9 11.01"></polyline>
-                  </svg>
-                </span>
-                <span class="kpi-arrow" aria-hidden="true">&rsaquo;</span>
-              </div>
-              <div class="kpi-value" id="kpi-active-paid">0</div>
-              <div class="kpi-label">Active Paid</div>
-              <div class="kpi-sub">30d / 180d / 365d plans</div>
-            </button>
-
-            <button type="button" class="kpi-card kpi-violet kpi-interactive anim-rise" style="--delay: 120ms" data-kpi-jump="shops:TRIAL">
-              <div class="kpi-card-head">
-                <span class="kpi-icon-badge kpi-icon-violet" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"></path>
-                  </svg>
-                </span>
-                <span class="kpi-arrow" aria-hidden="true">&rsaquo;</span>
-              </div>
-              <div class="kpi-value" id="kpi-active-trial">0</div>
-              <div class="kpi-label">Active Trials</div>
-              <div class="kpi-sub" id="kpi-trial-sub">7-day default trial</div>
-            </button>
-
-            <button type="button" class="kpi-card kpi-rose kpi-interactive anim-rise" style="--delay: 160ms" data-kpi-jump="shops:EXPIRED">
-              <div class="kpi-card-head">
-                <span class="kpi-icon-badge kpi-icon-rose" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="12" cy="12" r="10"></circle>
-                    <line x1="15" y1="9" x2="9" y2="15"></line>
-                    <line x1="9" y1="9" x2="15" y2="15"></line>
-                  </svg>
-                </span>
-                <span class="kpi-arrow" aria-hidden="true">&rsaquo;</span>
-              </div>
-              <div class="kpi-value" id="kpi-expired">0</div>
-              <div class="kpi-label">Expired / Paused</div>
-              <div class="kpi-sub">Locked till renewal</div>
-            </button>
-          </div>
-
-          <div class="overview-grid">
-            <section class="panel anim-rise" style="--delay: 190ms">
-              <div class="panel-header">
-                <div>
-                  <h3>Pending UTR Approvals</h3>
-                  <p class="panel-desc">Latest renewal requests waiting for your verification</p>
-                </div>
-                <button type="button" class="btn btn-ghost btn-sm" data-goto-tab="approvals">View All &rarr;</button>
-              </div>
-              <div id="overview-pending-list" class="stack-list"></div>
-            </section>
-
-            <section class="panel anim-rise" style="--delay: 220ms">
-              <div class="panel-header">
-                <div>
-                  <h3>Live SHOPBOARD Configuration Snapshot</h3>
-                  <p class="panel-desc">Currently synced to all signed-in SHOPBOARD Android apps</p>
-                </div>
-                <button type="button" class="btn btn-ghost btn-sm" data-goto-tab="billing">Edit &rarr;</button>
-              </div>
-              <div id="overview-config-summary" class="config-summary-list"></div>
-            </section>
-          </div>
-        </section>
-
-        <!-- =============================================================== -->
-        <!-- TAB 2: VASTRAOS UTR APPROVALS                                   -->
-        <!-- =============================================================== -->
-        <section id="tab-approvals" class="tab-panel">
-          <div class="toolbar">
-            <div class="filter-pills" id="utr-filter-pills">
-              <button type="button" class="filter-pill active" data-filter="PENDING">Pending <span id="count-req-pending">0</span></button>
-              <button type="button" class="filter-pill" data-filter="APPROVED">Approved <span id="count-req-approved">0</span></button>
-              <button type="button" class="filter-pill" data-filter="REJECTED">Rejected <span id="count-req-rejected">0</span></button>
-              <button type="button" class="filter-pill" data-filter="ALL">All <span id="count-req-all">0</span></button>
-            </div>
-            <div class="search-wrap">
-              <input type="search" id="utr-search-input" class="input" placeholder="Search UTR, shop, owner, or mobile..." />
-            </div>
-          </div>
-
-          <div id="utr-requests-list" class="request-grid"></div>
-        </section>
-
-        <!-- =============================================================== -->
-        <!-- TAB 3: VASTRAOS BILLING, TRIAL DAYS & UPI QR                    -->
-        <!-- =============================================================== -->
-        <section id="tab-billing" class="tab-panel">
-          <div class="billing-grid">
-            <form id="billing-form" class="panel">
-              <div class="panel-header">
-                <div>
-                  <h3>SHOPBOARD Billing, 3 Plans, Free Trial &amp; Web URL</h3>
-                  <p class="panel-desc">Changes publish instantly to all SHOPBOARD Android apps. Configure Monthly (30d), Half Yearly (180d), Yearly (365d), Free Trial &amp; Owner Web Dashboard URL.</p>
-                </div>
-              </div>
-
-              <div class="form-grid">
-                <div class="field">
-                  <label for="cfg-upi-id">Owner UPI ID *</label>
-                  <input type="text" id="cfg-upi-id" class="input mono" required minlength="3" maxlength="100" placeholder="e.g. shopboard.billing@okicici" />
-                </div>
-                <div class="field">
-                  <label for="cfg-upi-name">Beneficiary / Payee Name *</label>
-                  <input type="text" id="cfg-upi-name" class="input" required minlength="1" maxlength="100" placeholder="e.g. SHOPBOARD Software Technologies" />
-                </div>
-                <div class="field">
-                  <label for="cfg-plan-price">Monthly Plan Price (30 Days, &#8377; INR) *</label>
-                  <input type="number" id="cfg-plan-price" class="input mono" required min="1" max="500000" step="1" value="299" />
-                </div>
-                <div class="field">
-                  <label for="cfg-halfyearly-price">Half Yearly Price (180 Days, &#8377; INR) *</label>
-                  <input type="number" id="cfg-halfyearly-price" class="input mono" required min="1" max="500000" step="1" value="1699" />
-                </div>
-                <div class="field">
-                  <label for="cfg-yearly-price">Yearly Plan Price (365 Days, &#8377; INR) *</label>
-                  <input type="number" id="cfg-yearly-price" class="input mono" required min="1" max="500000" step="1" value="2999" />
-                </div>
-                <div class="field">
-                  <label for="cfg-web-dashboard-url">Owner Web Dashboard Base URL (HTTPS)</label>
-                  <input type="url" id="cfg-web-dashboard-url" class="input mono" maxlength="500" placeholder="https://your-site.github.io/shop-web/" />
-                  <small class="field-help">Used inside Android More Hub to generate each shop's live <code>?shop=&lt;shopId&gt;</code> dashboard link.</small>
-                </div>
-              </div>
-
-              <!-- Dynamic Free Trial Control -->
-              <div class="trial-control-box">
-                <div class="trial-control-head">
-                  <div>
-                    <label for="cfg-trial-days">Default New Shop Free Trial (Days) *</label>
-                    <div class="field-help">Increase or decrease trial duration (0 = no trial, up to 90 days). Applies automatically to all new shops.</div>
-                  </div>
-                </div>
-                <div class="trial-control-row">
-                  <input type="number" id="cfg-trial-days" class="input mono" required min="0" max="90" step="1" value="7" style="max-width:130px" />
-                  <div class="quick-day-chips">
-                    <button type="button" class="btn btn-secondary btn-sm cfg-trial-chip" data-trial-days="0">0d (Off)</button>
-                    <button type="button" class="btn btn-secondary btn-sm cfg-trial-chip" data-trial-days="3">3 Days</button>
-                    <button type="button" class="btn btn-secondary btn-sm cfg-trial-chip" data-trial-days="7">7 Days</button>
-                    <button type="button" class="btn btn-secondary btn-sm cfg-trial-chip" data-trial-days="14">14 Days</button>
-                    <button type="button" class="btn btn-secondary btn-sm cfg-trial-chip" data-trial-days="30">30 Days</button>
-                  </div>
-                </div>
-              </div>
-
-              <div class="field">
-                <label for="cfg-instructions">Payment Instructions (Shown in App) *</label>
-                <textarea id="cfg-instructions" class="input textarea" rows="3" required minlength="1" maxlength="600" placeholder="Enter payment &amp; UTR verification instructions..."></textarea>
-              </div>
-
-              <div class="field">
-                <label>Subscription UPI QR Image (Auto-Compressed for Android App)</label>
-                <div id="qr-dropzone" class="dropzone">
-                  <input type="file" id="qr-file-input" accept="image/*" class="sr-only" />
-                  <div id="qr-upload-preview-wrap" class="qr-upload-preview hidden">
-                    <img id="qr-upload-preview-img" alt="Uploaded SHOPBOARD UPI QR" />
-                  </div>
-                  <div class="dropzone-body">
-                    <div class="dropzone-title">Drop UPI QR image here or browse</div>
-                    <div class="dropzone-sub" id="qr-size-hint">PNG/JPG auto-resized to &le;512px &amp; saved as raw Base64 (Android compatible)</div>
-                    <div class="dropzone-actions">
-                      <button type="button" id="qr-pick-btn" class="btn btn-secondary btn-sm">Choose QR Image</button>
-                      <button type="button" id="qr-clear-btn" class="btn btn-ghost-danger btn-sm hidden">Remove QR</button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div class="panel-footer">
-                <span class="muted-note" id="billing-last-updated">Not saved yet</span>
-                <button type="submit" id="save-billing-btn" class="btn btn-primary">
-                  Publish Live to All Apps
-                </button>
-              </div>
-            </form>
-
-            <!-- Live Mobile App Preview -->
-            <aside class="panel preview-panel">
-              <div class="panel-header">
-                <div>
-                  <h3>Live Android Screen Preview</h3>
-                  <p class="panel-desc">Exactly how shopkeepers see your 3-plan SHOPBOARD Subscription card</p>
-                </div>
-              </div>
-              <div class="phone-frame">
-                <div class="phone-notch"></div>
-                <div class="phone-screen">
-                  <div class="phone-pill">SHOPBOARD PLAN RENEWAL</div>
-                  <div class="phone-price" id="preview-price-title">&#8377;299 / 30d &bull; &#8377;1,699 / 180d &bull; &#8377;2,999 / 365d</div>
-                  <div class="phone-trial-badge" id="preview-trial-label">New shops get 7-day free trial</div>
-                  <div class="phone-payee" id="preview-payee-name">SHOPBOARD Software Technologies</div>
-                  <div class="phone-upi mono" id="preview-upi-id">UPI ID: shopboard.billing@upi</div>
-                  <div class="phone-qr-box" id="preview-qr-box">
-                    <img id="preview-qr-img" class="hidden" alt="Preview QR" />
-                    <div id="preview-qr-empty" class="phone-qr-empty">
-                      <span>No QR Uploaded</span>
-                      <small>Shopkeepers will see UPI ID fallback</small>
-                    </div>
-                  </div>
-                  <p class="phone-instructions" id="preview-instructions"></p>
-                  <div class="phone-fake-btn">Submit Renewal Request for Admin Approval</div>
-                </div>
-              </div>
-            </aside>
-          </div>
-        </section>
-
-        <!-- =============================================================== -->
-        <!-- TAB 4: VASTRAOS ALL SHOPS (Extend, Reduce Days, Trial Control)  -->
-        <!-- =============================================================== -->
-        <section id="tab-shops" class="tab-panel">
-          <div class="toolbar">
-            <div class="filter-pills" id="shop-filter-pills">
-              <button type="button" class="filter-pill active" data-shop-filter="ALL">All <span id="count-shop-all">0</span></button>
-              <button type="button" class="filter-pill" data-shop-filter="ACTIVE">Active Paid <span id="count-shop-active">0</span></button>
-              <button type="button" class="filter-pill" data-shop-filter="TRIAL">Trial <span id="count-shop-trial">0</span></button>
-              <button type="button" class="filter-pill" data-shop-filter="PAYMENT_PENDING">Pending <span id="count-shop-pending">0</span></button>
-              <button type="button" class="filter-pill" data-shop-filter="EXPIRED">Expired <span id="count-shop-expired">0</span></button>
-              <button type="button" class="filter-pill" data-shop-filter="SUSPENDED">Suspended <span id="count-shop-suspended">0</span></button>
-            </div>
-            <div class="search-wrap">
-              <input type="search" id="shop-search-input" class="input" placeholder="Search shop name, owner, mobile, or ID..." />
-            </div>
-          </div>
-
-          <div class="panel table-panel">
-            <div class="table-wrap">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Shop &amp; ID</th>
-                    <th>Owner &amp; Contact</th>
-                    <th>Status</th>
-                    <th>Plan / Trial Expiry</th>
-                    <th>Last UTR</th>
-                    <th class="text-right">Controls</th>
-                  </tr>
-                </thead>
-                <tbody id="shops-table-body"></tbody>
-              </table>
-            </div>
-            <div id="shops-empty-state" class="empty-state hidden">No shops match the current filter.</div>
-          </div>
-        </section>
-
-        <!-- =============================================================== -->
-        <!-- TAB 5: VASTRAOS SYSTEM, MAINTENANCE & UPDATES                   -->
-        <!-- =============================================================== -->
-        <section id="tab-system" class="tab-panel">
-          <!-- Compact One-Tap Shared Telegram Integration Row -->
-          <button type="button" id="open-telegram-drawer-btn" class="integration-trigger-card" data-open-telegram="true">
-            <div class="integration-trigger-left">
-              <div class="telegram-icon-badge" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="m22 2-7 20-4-9-9-4Z"></path>
-                  <path d="M22 2 11 13"></path>
-                </svg>
-              </div>
-              <div class="integration-trigger-text">
-                <div class="integration-trigger-title-row">
-                  <span class="integration-trigger-title">Shared Global Telegram Bot (All Projects)</span>
-                  <span id="tg-trigger-status-pill" class="pill pill-warning pill-compact">Not Configured</span>
-                </div>
-                <div class="integration-trigger-sub">Unified webhook for Sign-In &amp; Payment alerts across SHOPBOARD &amp; future Apps</div>
-              </div>
-            </div>
-            <span class="integration-chevron" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="9 18 15 12 9 6"></polyline>
-              </svg>
-            </span>
-          </button>
-
-          <form id="system-form" class="system-grid">
-            <section class="panel">
-              <div class="panel-header">
-                <div>
-                  <h3>Maintenance Mode Control</h3>
-                  <p class="panel-desc">Instantly pause all live SHOPBOARD apps during server or database maintenance.</p>
-                </div>
-                <label class="switch">
-                  <input type="checkbox" id="sys-maint-toggle" />
-                  <span class="slider"></span>
-                </label>
-              </div>
-
-              <div id="maint-warning-banner" class="alert-box alert-danger hidden">
-                <strong>Maintenance Mode is ON:</strong> All online SHOPBOARD Android users will see the maintenance lock screen immediately upon saving.
-              </div>
-
-              <div class="field">
-                <label for="sys-maint-msg">Maintenance Message (Shown in App)</label>
-                <textarea id="sys-maint-msg" class="input textarea" rows="3" maxlength="400" placeholder="e.g. SHOPBOARD is upgrading servers. We will be back in 15 minutes."></textarea>
-              </div>
-            </section>
-
-            <section class="panel">
-              <div class="panel-header">
-                <div>
-                  <h3>SHOPBOARD In-App Version &amp; Force Update</h3>
-                  <p class="panel-desc">Current Android APK build is <code>versionCode = 1</code> (<code>v1.0</code>). Set minimum version higher to force an update.</p>
-                </div>
-              </div>
-
-              <div class="form-grid">
-                <div class="field">
-                  <label for="sys-latest-code">Latest Version Code *</label>
-                  <input type="number" id="sys-latest-code" class="input mono" required min="1" max="100000" step="1" />
-                  <small class="field-help">Shows optional update banner if &gt; installed versionCode</small>
-                </div>
-                <div class="field">
-                  <label for="sys-latest-name">Latest Version Name *</label>
-                  <input type="text" id="sys-latest-name" class="input mono" required maxlength="40" placeholder="e.g. 1.1" />
-                </div>
-                <div class="field">
-                  <label for="sys-min-code">Minimum Supported Version Code *</label>
-                  <input type="number" id="sys-min-code" class="input mono" required min="1" max="100000" step="1" />
-                  <small class="field-help">Blocks app with Force Update screen if &gt; installed versionCode</small>
-                </div>
-                <div class="field">
-                  <label for="sys-update-url">APK / Store Download URL</label>
-                  <input type="url" id="sys-update-url" class="input" maxlength="500" placeholder="https://..." />
-                </div>
-              </div>
-
-              <div class="field">
-                <label for="sys-update-notes">Release Notes / What's New</label>
-                <textarea id="sys-update-notes" class="input textarea" rows="3" maxlength="500" placeholder="e.g. Faster barcode billing, bug fixes, and smoother inventory sync."></textarea>
-              </div>
-            </section>
-
-            <div class="system-save-bar">
-              <span class="muted-note">Published atomically to <code>appConfig/vastraos_billing</code></span>
-              <button type="submit" id="save-system-btn" class="btn btn-primary">Save &amp; Sync System Controls</button>
-            </div>
-          </form>
-        </section>
-
-        <!-- =============================================================== -->
-        <!-- TAB 6: GLOBAL RELEASES & APK UPLOAD PUBLISHER                   -->
-        <!-- =============================================================== -->
-        <section id="tab-releases" class="tab-panel">
-          <div class="releases-layout">
-            <!-- Release Upload / Publish Form -->
-            <form id="release-form" class="panel">
-              <div class="panel-header">
-                <div>
-                  <h3 id="release-form-title">Publish New App / Game Update</h3>
-                  <p class="panel-desc">Appears live at the top of the public Sarfu Techno Downloads page so anyone can download immediately without login.</p>
-                </div>
-                <button type="button" id="release-reset-btn" class="btn btn-secondary btn-sm hidden">New Release</button>
-              </div>
-
-              <input type="hidden" id="rel-edit-id" value="" />
-
-              <div class="form-grid">
-                <div class="field">
-                  <label for="rel-project-slot">Project *</label>
-                  <select id="rel-project-slot" class="input">
-                    <option value="VASTRAOS">SHOPBOARD</option>
-                    <option value="APPS">Other Android App</option>
-                    <option value="GAMES">Android Game</option>
-                  </select>
-                </div>
-                <div class="field">
-                  <label for="rel-category">Store Category *</label>
-                  <select id="rel-category" class="input">
-                    <option value="APP">Android App</option>
-                    <option value="GAME">Android Game</option>
-                    <option value="TOOL">Utility / Tool</option>
-                  </select>
-                </div>
-                <div class="field">
-                  <label for="rel-app-name">App / Game Name *</label>
-                  <input type="text" id="rel-app-name" class="input" required maxlength="100" placeholder="e.g. SHOPBOARD" />
-                </div>
-                <div class="field">
-                  <label for="rel-file-size">File Size Label (Optional)</label>
-                  <input type="text" id="rel-file-size" class="input mono" maxlength="40" placeholder="e.g. 50.4 MB" />
-                </div>
-                <div class="field">
-                  <label for="rel-version-name">Version Name *</label>
-                  <input type="text" id="rel-version-name" class="input mono" required maxlength="40" placeholder="e.g. 1.2.0" />
-                </div>
-                <div class="field">
-                  <label for="rel-version-code">Version Code (Build #) *</label>
-                  <input type="number" id="rel-version-code" class="input mono" required min="1" max="100000" value="2" />
-                </div>
-              </div>
-
-              <!-- Instant Zero-Quota APK Link Publisher (Google Drive / MediaFire / Dropbox) -->
-              <div class="apk-upload-box">
-                <div class="apk-upload-head">
-                  <div>
-                    <div class="apk-upload-title">Super-Fast APK Link (Zero Setup &amp; Zero Firebase Quota) *</div>
-                    <div class="field-help">Upload your <code>.apk</code> to <strong>Google Drive</strong> (set access to <em>Anyone with the link</em>), <strong>MediaFire</strong>, or <strong>Dropbox</strong>, then paste the link below — saves in under 1 second and auto-converts to 1-tap direct APK download!</div>
-                  </div>
-                </div>
-
-                <div class="apk-host-shortcuts">
-                  <a href="https://drive.google.com/drive/my-drive" target="_blank" rel="noopener noreferrer" class="apk-host-chip">Open Google Drive &#8599;</a>
-                  <a href="https://www.mediafire.com/myfiles" target="_blank" rel="noopener noreferrer" class="apk-host-chip">Open MediaFire &#8599;</a>
-                  <a href="https://www.dropbox.com/home" target="_blank" rel="noopener noreferrer" class="apk-host-chip">Open Dropbox &#8599;</a>
-                </div>
-
-                <div class="field" style="margin-top:4px;margin-bottom:0">
-                  <label for="rel-download-url">Direct HTTPS APK Download Link *</label>
-                  <input type="url" id="rel-download-url" class="input mono" required maxlength="1000" placeholder="Paste Google Drive, MediaFire, Dropbox, or direct .apk link" />
-                  <small id="rel-url-hint" class="field-help">Supports Google Drive share links (auto-converted), Dropbox links (auto-converted to direct download), MediaFire, and direct <code>.apk</code> HTTPS URLs.</small>
-                </div>
-              </div>
-
-              <!-- Optional App Icon Upload -->
-              <div class="field">
-                <label>App / Game Icon (Optional — Auto-Compressed)</label>
-                <div class="icon-upload-row">
-                  <input type="file" id="rel-icon-file-input" accept="image/*" class="sr-only" />
-                  <div id="rel-icon-preview" class="rel-icon-preview">
-                    <span>No Icon</span>
-                  </div>
-                  <div class="icon-upload-btns">
-                    <button type="button" id="rel-icon-pick-btn" class="btn btn-secondary btn-sm">Choose App Icon</button>
-                    <button type="button" id="rel-icon-clear-btn" class="btn btn-ghost-danger btn-sm hidden">Remove</button>
-                    <small class="field-help">Square PNG/JPG resized to 192px for crisp storefront cards.</small>
-                  </div>
-                </div>
-              </div>
-
-              <div class="field">
-                <label for="rel-notes">What's New / Release Notes</label>
-                <textarea id="rel-notes" class="input textarea" rows="3" maxlength="1000" placeholder="e.g. New 1st-of-month billing, faster barcode scanning, and performance fixes."></textarea>
-              </div>
-
-              <div class="tg-toggle-list">
-                <div class="tg-toggle-row">
-                  <div>
-                    <div class="tg-toggle-title">Visible on Public Downloads Storefront</div>
-                    <div class="field-help">Turn off to keep as draft without showing to visitors</div>
-                  </div>
-                  <label class="switch switch-primary">
-                    <input type="checkbox" id="rel-published-toggle" checked />
-                    <span class="slider"></span>
-                  </label>
-                </div>
-
-                <div class="tg-toggle-row" id="rel-sync-vastra-row">
-                  <div>
-                    <div class="tg-toggle-title" id="rel-sync-title">Also Sync to SHOPBOARD In-App Updater</div>
-                    <div class="field-help" id="rel-sync-help">Updates Latest Version &amp; APK link so existing SHOPBOARD users get the in-app Update prompt</div>
-                  </div>
-                  <label class="switch switch-primary">
-                    <input type="checkbox" id="rel-sync-vastra-toggle" checked />
-                    <span class="slider"></span>
-                  </label>
-                </div>
-              </div>
-
-              <div class="panel-footer">
-                <span class="muted-note">Synced live to Public Storefront</span>
-                <button type="submit" id="rel-save-btn" class="btn btn-primary">Publish Release Live</button>
-              </div>
-            </form>
-
-            <!-- Live Published Releases List -->
-            <section class="panel">
-              <div class="panel-header">
-                <div>
-                  <h3>Published App &amp; Game Releases</h3>
-                  <p class="panel-desc">Manage everything shown on your public Sarfu Techno downloads page.</p>
-                </div>
-              </div>
-              <div id="admin-releases-list" class="stack-list"></div>
-            </section>
-          </div>
-        </section>
-
-      </main>
-    </div>
-
-    <!-- Floating Frosted-Glass Mobile Bottom Navigation Dock -->
-    <nav class="mobile-nav" aria-label="Mobile admin navigation">
-      <button type="button" class="mobile-nav-item active" data-tab="hub">
-        <span class="mobile-nav-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
-            <polyline points="9 22 9 12 15 12 15 22"></polyline>
-          </svg>
-        </span>
-        <small>Hub</small>
+    <!-- Primary Tabs -->
+    <nav class="tab-bar" id="main-tabs" aria-label="Dashboard sections">
+      <button type="button" class="tab-btn active" data-tab="overview">Overview</button>
+      <button type="button" class="tab-btn" data-tab="upi">
+        UPI Audit <span id="upi-pending-badge" class="badge badge-warn hidden">0</span>
       </button>
-
-      <button type="button" class="mobile-nav-item" data-tab="overview">
-        <span class="mobile-nav-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
-            <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
-            <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
-            <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
-          </svg>
-        </span>
-        <small>SHOPBOARD</small>
-        <span id="mobile-pending-badge" class="mobile-badge hidden">0</span>
-      </button>
-
-      <button type="button" class="mobile-nav-item" data-tab="releases">
-        <span class="mobile-nav-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-            <polyline points="17 8 12 3 7 8"></polyline>
-            <line x1="12" y1="3" x2="12" y2="15"></line>
-          </svg>
-        </span>
-        <small>APKs</small>
-      </button>
-
-      <button type="button" class="mobile-nav-item" data-open-telegram="true">
-        <span class="mobile-nav-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="m22 2-7 20-4-9-9-4Z"></path>
-            <path d="M22 2 11 13"></path>
-          </svg>
-        </span>
-        <small>Telegram</small>
-      </button>
+      <button type="button" class="tab-btn" data-tab="staff">Staff &amp; Discounts</button>
+      <button type="button" class="tab-btn" data-tab="sales">Sales Ledger</button>
+      <button type="button" class="tab-btn" data-tab="inventory">Inventory &amp; Expenses</button>
     </nav>
-  </div>
 
-  <!-- ===================================================================== -->
-  <!-- DRAWER / MODAL: Shared Global Telegram Bot 24/7 Notifications         -->
-  <!-- ===================================================================== -->
-  <div id="telegram-modal" class="modal-backdrop drawer-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="tg-modal-title">
-    <div class="modal-card modal-drawer">
-      <div class="drawer-handle-wrap" aria-hidden="true">
-        <span class="drawer-handle"></span>
-      </div>
-      <div class="modal-header">
-        <div class="drawer-header-left">
-          <div class="telegram-icon-badge telegram-icon-sm" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="m22 2-7 20-4-9-9-4Z"></path>
-              <path d="M22 2 11 13"></path>
-            </svg>
-          </div>
-          <div>
-            <div class="tg-title-row">
-              <h3 id="tg-modal-title">Shared Telegram Bot (All Projects)</h3>
-              <span id="tg-status-pill" class="pill pill-warning pill-compact">Not Configured</span>
-            </div>
-            <p class="drawer-sub">One unified 24/7 webhook for Sign-Ins, Payments &amp; Releases across SHOPBOARD &amp; future Apps</p>
-          </div>
+    <main class="container">
+      <!-- TAB 1: OVERVIEW -->
+      <section id="tab-overview" class="tab-panel active">
+        <div class="kpi-grid">
+          <article class="kpi-card kpi-purple">
+            <div class="kpi-label">Net Revenue</div>
+            <div class="kpi-value mono" id="kpi-revenue">&#8377;0</div>
+            <div class="kpi-sub" id="kpi-bills">0 bills &middot; 0 units</div>
+          </article>
+          <article class="kpi-card kpi-emerald">
+            <div class="kpi-label">Est. Net Profit</div>
+            <div class="kpi-value mono" id="kpi-net-profit">&#8377;0</div>
+            <div class="kpi-sub" id="kpi-gross-profit">Gross &#8377;0 &minus; Expenses &#8377;0</div>
+          </article>
+          <article class="kpi-card kpi-blue">
+            <div class="kpi-label">Cash Collected</div>
+            <div class="kpi-value mono" id="kpi-cash">&#8377;0</div>
+            <div class="kpi-sub" id="kpi-discounts">Bargain Discounts: &#8377;0</div>
+          </article>
+          <article class="kpi-card kpi-amber">
+            <div class="kpi-label">UPI Verified / Pending</div>
+            <div class="kpi-value mono" id="kpi-upi-verified">&#8377;0</div>
+            <div class="kpi-sub" id="kpi-upi-pending">Pending Verification: &#8377;0</div>
+          </article>
         </div>
-        <button type="button" class="icon-btn modal-close" data-close-modal="telegram-modal" aria-label="Close Telegram settings">&times;</button>
-      </div>
 
-      <!-- Clean Segmented Tabs inside Drawer -->
-      <div class="drawer-tabs-wrap">
-        <div class="segmented-tabs" id="tg-drawer-tabs" role="tablist">
-          <button type="button" class="segmented-tab active" data-tg-tab="settings" role="tab" aria-selected="true">
-            Settings &amp; Test
-          </button>
-          <button type="button" class="segmented-tab" data-tg-tab="script" role="tab" aria-selected="false">
-            Multi-Project Code.gs
-          </button>
-        </div>
-      </div>
-
-      <div class="modal-body drawer-scroll-body">
-        <!-- Pane 1: Webhook, Toggles & Test -->
-        <form id="telegram-form" class="tg-pane active" data-tg-pane="settings">
-          <div class="field">
-            <label for="tg-webhook-url">Shared Google Apps Script Webhook URL</label>
-            <input
-              type="url"
-              id="tg-webhook-url"
-              class="input mono"
-              maxlength="500"
-              placeholder="https://script.google.com/macros/s/AKfycb.../exec"
-            />
-            <small class="field-help">Used across SHOPBOARD and future Sarfu Techno apps. Must start with <code>https://</code>.</small>
-          </div>
-
-          <div class="field">
-            <label for="tg-admin-url">SHOPBOARD Admin Live URL (Inline Button Link)</label>
-            <input
-              type="url"
-              id="tg-admin-url"
-              class="input mono"
-              maxlength="500"
-              placeholder="https://your-username.github.io/..."
-            />
-            <small class="field-help">Auto-detected from this site. Opens SHOPBOARD Admin directly when tapped in Telegram.</small>
-          </div>
-
-          <div class="tg-toggle-list">
-            <div class="tg-toggle-row">
+        <div class="two-col-grid">
+          <section class="panel">
+            <div class="panel-head">
               <div>
-                <div class="tg-toggle-title">New Sign-In / Account / Shop Alerts</div>
-                <div class="field-help">Instant Telegram message tagged with SHOPBOARD</div>
+                <h2>Pending UPI Verification</h2>
+                <p>Owner audit queue for QR / UPI sales</p>
               </div>
-              <label class="switch switch-primary">
-                <input type="checkbox" id="tg-notify-new-account" checked />
-                <span class="slider"></span>
-              </label>
+              <button type="button" class="btn btn-ghost btn-sm" data-goto-tab="upi">Open Full Queue &rarr;</button>
             </div>
+            <div id="overview-upi-list" class="stack-list"></div>
+          </section>
 
-            <div class="tg-toggle-row">
+          <section class="panel">
+            <div class="panel-head">
               <div>
-                <div class="tg-toggle-title">Payment / UTR Submission Alerts</div>
-                <div class="field-help">Instant alert with Shop, Owner, Plan, Amount &amp; UTR reference</div>
+                <h2>Inventory Pulse &amp; Low Stock</h2>
+                <p id="overview-stock-summary">0 variants &middot; Stock value &#8377;0</p>
               </div>
-              <label class="switch switch-primary">
-                <input type="checkbox" id="tg-notify-utr-submit" checked />
-                <span class="slider"></span>
-              </label>
+              <button type="button" class="btn btn-ghost btn-sm" data-goto-tab="inventory">View Stock &rarr;</button>
+            </div>
+            <div id="overview-low-stock-list" class="stack-list"></div>
+          </section>
+        </div>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Top Staff Sales &amp; Bargain Summary</h2>
+              <p>Live accountability by Seller (Owner &amp; Staff)</p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" data-goto-tab="staff">Manage Staff &rarr;</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Seller</th>
+                  <th>Bills</th>
+                  <th>Units</th>
+                  <th>Total Sales</th>
+                  <th>Bargain Discount</th>
+                  <th>Cash</th>
+                  <th>UPI Verified</th>
+                  <th>UPI Pending</th>
+                </tr>
+              </thead>
+              <tbody id="overview-staff-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <!-- TAB 2: UPI PAYMENT VERIFICATION AUDIT -->
+      <section id="tab-upi" class="tab-panel">
+        <div class="toolbar">
+          <div class="filter-pills" id="upi-filter-pills">
+            <button type="button" class="filter-pill active" data-upi-filter="PENDING">Pending <span id="upi-count-pending">0</span></button>
+            <button type="button" class="filter-pill" data-upi-filter="VERIFIED">Verified <span id="upi-count-verified">0</span></button>
+            <button type="button" class="filter-pill" data-upi-filter="ALL">All UPI <span id="upi-count-all">0</span></button>
+          </div>
+          <input type="search" id="upi-search-input" class="input search-input" placeholder="Search invoice, staff, customer..." />
+        </div>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>UPI Payment Verification Queue</h2>
+              <p>Verify received UPI/QR payments in 1 tap. Changes sync immediately to your SHOPBOARD Android app.</p>
             </div>
           </div>
+          <div id="upi-queue-list" class="stack-list"></div>
+        </section>
+      </section>
 
-          <div class="tg-drawer-footer">
-            <button type="button" id="tg-test-btn" class="btn btn-secondary">Send Test Alert</button>
-            <button type="submit" id="save-telegram-btn" class="btn btn-primary">Save &amp; Sync</button>
-          </div>
-        </form>
+      <!-- TAB 3: STAFF SALES AUDIT & LIVE ACCESS CONTROL -->
+      <section id="tab-staff" class="tab-panel">
+        <div class="two-col-grid">
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Active &amp; Deactivated Staff</h2>
+                <p>Toggle staff access live. Deactivating immediately blocks their SHOPBOARD Android workspace.</p>
+              </div>
+            </div>
+            <div id="staff-members-list" class="stack-list"></div>
+          </section>
 
-        <!-- Pane 2: Private Multi-Project Apps Script Generator -->
-        <div class="tg-pane" data-tg-pane="script">
-          <div class="alert-box alert-privacy">
-            <strong>100% Private &amp; Multi-Project Ready:</strong> Your Bot Token &amp; Chat ID stay only in your browser to generate <code>Code.gs</code>. Every alert from SHOPBOARD or any future App automatically includes its <strong>Project Badge</strong>.
-          </div>
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Pending Staff Invitations</h2>
+                <p>Created from your SHOPBOARD Android app &rarr; Staff Management</p>
+              </div>
+            </div>
+            <div id="staff-invites-list" class="stack-list"></div>
+          </section>
+        </div>
 
-          <div class="field">
-            <label for="tg-gen-token">Your Existing Telegram Bot Token (@BotFather)</label>
-            <div class="input-with-btn">
-              <input
-                type="password"
-                id="tg-gen-token"
-                class="input mono"
-                autocomplete="off"
-                placeholder="1234567890:AAHxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
-              />
-              <button type="button" id="tg-toggle-token-btn" class="btn btn-secondary btn-sm">Show</button>
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Staff Sales &amp; Bargain Discount Audit</h2>
+              <p>Complete breakdown for the selected date range</p>
             </div>
           </div>
-
-          <div class="field">
-            <label for="tg-gen-chat-id">Your Telegram Chat ID</label>
-            <input
-              type="text"
-              id="tg-gen-chat-id"
-              class="input mono"
-              autocomplete="off"
-              placeholder="e.g. 5849201734"
-            />
-            <small class="field-help">Message <code>@userinfobot</code> on Telegram (first send <code>/start</code> to your own bot).</small>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Seller</th>
+                  <th>Role</th>
+                  <th>Bills</th>
+                  <th>Units</th>
+                  <th>Total Sales</th>
+                  <th>Bargain Discount</th>
+                  <th>Cash</th>
+                  <th>UPI Verified</th>
+                  <th>UPI Pending</th>
+                </tr>
+              </thead>
+              <tbody id="full-staff-tbody"></tbody>
+            </table>
           </div>
+        </section>
+      </section>
 
-          <div class="tg-actions-row">
-            <button type="button" id="tg-copy-script-btn" class="btn btn-emerald">Copy Multi-Project Code.gs</button>
-            <button type="button" id="tg-preview-script-btn" class="btn btn-secondary btn-sm">View Script</button>
+      <!-- TAB 4: SALES LEDGER -->
+      <section id="tab-sales" class="tab-panel">
+        <div class="toolbar">
+          <div class="filter-pills" id="sales-filter-pills">
+            <button type="button" class="filter-pill active" data-sales-filter="ALL">All Sales</button>
+            <button type="button" class="filter-pill" data-sales-filter="CASH">Cash</button>
+            <button type="button" class="filter-pill" data-sales-filter="QR">UPI / QR</button>
+            <button type="button" class="filter-pill" data-sales-filter="STAFF">Staff Bills</button>
           </div>
-
-          <div id="tg-script-preview-wrap" class="tg-code-wrap hidden">
-            <pre><code id="tg-script-preview"></code></pre>
-          </div>
-
-          <ol class="mini-steps tg-steps">
-            <li>Open <a href="https://script.google.com" target="_blank" rel="noopener noreferrer">script.google.com</a> &rarr; open your existing relay (or click <strong>New project</strong>).</li>
-            <li>Replace <code>Code.gs</code> with the copied multi-project script and click <strong>Save</strong>.</li>
-            <li>Deploy &rarr; <strong>Web app</strong> (Execute as: <strong>Me</strong>, Who has access: <strong>Anyone</strong>).</li>
-            <li>Paste the <code>/exec</code> URL in <strong>Settings &amp; Test</strong> above, save &amp; test!</li>
-          </ol>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL: Receipt Image Lightbox -->
-  <div id="receipt-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="receipt-modal-title">
-    <div class="modal-card modal-lg">
-      <div class="modal-header">
-        <h3 id="receipt-modal-title">Payment Receipt Screenshot</h3>
-        <button type="button" class="icon-btn modal-close" data-close-modal="receipt-modal" aria-label="Close">&times;</button>
-      </div>
-      <div class="modal-body receipt-body">
-        <img id="receipt-modal-img" alt="Payment receipt proof" />
-        <div id="receipt-modal-meta" class="receipt-meta"></div>
-      </div>
-    </div>
-  </div>
-
-  <!-- ===================================================================== -->
-  <!-- MODAL: 3-Mode Shop Manage (Monthly 1st / Paid Days ± / Trial Days)    -->
-  <!-- ===================================================================== -->
-  <div id="extend-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="extend-modal-title">
-    <form id="extend-shop-form" class="modal-card">
-      <div class="modal-header">
-        <h3 id="extend-modal-title">Manage Shop Plan &amp; Days</h3>
-        <button type="button" class="icon-btn modal-close" data-close-modal="extend-modal" aria-label="Close">&times;</button>
-      </div>
-      <div class="modal-body">
-        <p class="modal-sub" id="extend-shop-desc"></p>
-        <div id="extend-current-summary" class="shop-current-box"></div>
-
-        <!-- 3-Mode Segmented Control -->
-        <div class="segmented-tabs shop-mode-tabs" id="shop-manage-tabs" role="tablist">
-          <button type="button" class="segmented-tab active" data-manage-mode="monthly" role="tab">Monthly (1st)</button>
-          <button type="button" class="segmented-tab" data-manage-mode="paid-days" role="tab">Paid Days &plusmn;</button>
-          <button type="button" class="segmented-tab" data-manage-mode="trial-days" role="tab">Trial Days</button>
+          <input type="search" id="sales-search-input" class="input search-input" placeholder="Search invoice, customer, staff..." />
         </div>
 
-        <!-- MODE 1: Monthly Plan (Till 1st IST) -->
-        <div class="manage-pane active" data-manage-pane="monthly">
-          <div class="quick-day-chips">
-            <button type="button" class="btn btn-secondary btn-sm quick-months-btn" data-months="1">1 Month (Till 1st)</button>
-            <button type="button" class="btn btn-secondary btn-sm quick-months-btn" data-months="2">2 Months</button>
-            <button type="button" class="btn btn-secondary btn-sm quick-months-btn" data-months="3">3 Months</button>
-            <button type="button" class="btn btn-secondary btn-sm quick-months-btn" data-months="6">6 Months</button>
-            <button type="button" class="btn btn-secondary btn-sm quick-months-btn" data-months="12">12 Months</button>
+        <section class="panel">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Invoice &amp; Time</th>
+                  <th>Customer</th>
+                  <th>Sold By</th>
+                  <th>Discount</th>
+                  <th>Total</th>
+                  <th>Payment</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="sales-tbody"></tbody>
+            </table>
           </div>
-          <div class="field">
-            <label for="extend-months-input">Months to Activate (Expires 1st of Month IST)</label>
-            <input type="number" id="extend-months-input" class="input mono" min="1" max="36" value="1" />
-          </div>
+        </section>
+      </section>
+
+      <!-- TAB 5: INVENTORY & EXPENSES -->
+      <section id="tab-inventory" class="tab-panel">
+        <div class="kpi-grid kpi-grid-3">
+          <article class="kpi-card kpi-purple">
+            <div class="kpi-label">Total Stock Units</div>
+            <div class="kpi-value mono" id="inv-total-units">0</div>
+            <div class="kpi-sub" id="inv-variant-count">0 active variants</div>
+          </article>
+          <article class="kpi-card kpi-emerald">
+            <div class="kpi-label">Stock Cost Valuation</div>
+            <div class="kpi-value mono" id="inv-cost-val">&#8377;0</div>
+            <div class="kpi-sub" id="inv-retail-val">Retail Value: &#8377;0</div>
+          </article>
+          <article class="kpi-card kpi-rose">
+            <div class="kpi-label">Low / Out of Stock</div>
+            <div class="kpi-value mono" id="inv-low-count">0</div>
+            <div class="kpi-sub" id="inv-expense-total">Period Expenses: &#8377;0</div>
+          </article>
         </div>
 
-        <!-- MODE 2: Adjust Paid Days (Increase OR Decrease / Expire Now) -->
-        <div class="manage-pane" data-manage-pane="paid-days">
-          <div class="quick-day-chips">
-            <button type="button" class="btn btn-ghost-danger btn-sm paid-delta-btn" data-delta="-7">-7 Days</button>
-            <button type="button" class="btn btn-ghost-danger btn-sm paid-delta-btn" data-delta="-3">-3 Days</button>
-            <button type="button" class="btn btn-ghost-danger btn-sm paid-delta-btn" data-delta="-1">-1 Day</button>
-            <button type="button" class="btn btn-secondary btn-sm paid-delta-btn" data-delta="1">+1 Day</button>
-            <button type="button" class="btn btn-secondary btn-sm paid-delta-btn" data-delta="3">+3 Days</button>
-            <button type="button" class="btn btn-secondary btn-sm paid-delta-btn" data-delta="7">+7 Days</button>
-            <button type="button" class="btn btn-danger btn-sm" id="paid-expire-now-btn">Expire Paid Now (0d)</button>
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Live Inventory Stock</h2>
+              <p>Real-time stock quantities synced from every sale</p>
+            </div>
+            <input type="search" id="inv-search-input" class="input search-input" placeholder="Search garment, SKU, colour, size..." />
           </div>
-          <div class="field">
-            <label for="paid-exact-days-input">Remaining Paid Days From Today (0 = Lock / Expired)</label>
-            <input type="number" id="paid-exact-days-input" class="input mono" min="0" max="3650" value="0" />
-            <small class="field-help">Use minus buttons to reduce days, plus buttons to add days, or type exact remaining days.</small>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Garment &amp; Variant</th>
+                  <th>SKU / Barcode</th>
+                  <th>Qty</th>
+                  <th>Cost</th>
+                  <th>Selling Price</th>
+                  <th>Stock Value</th>
+                </tr>
+              </thead>
+              <tbody id="inventory-tbody"></tbody>
+            </table>
           </div>
-        </div>
+        </section>
 
-        <!-- MODE 3: Edit Free Trial Days (Increase OR Decrease / End Trial) -->
-        <div class="manage-pane" data-manage-pane="trial-days">
-          <div class="quick-day-chips">
-            <button type="button" class="btn btn-danger btn-sm trial-quick-btn" data-trial="0">End Trial (0d)</button>
-            <button type="button" class="btn btn-secondary btn-sm trial-quick-btn" data-trial="3">3 Days</button>
-            <button type="button" class="btn btn-secondary btn-sm trial-quick-btn" data-trial="7">7 Days</button>
-            <button type="button" class="btn btn-secondary btn-sm trial-quick-btn" data-trial="14">14 Days</button>
-            <button type="button" class="btn btn-secondary btn-sm trial-quick-btn" data-trial="30">30 Days</button>
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Shop Expenses</h2>
+              <p>Recorded operating expenses in the selected date range</p>
+            </div>
           </div>
-          <div class="field">
-            <label for="trial-exact-days-input">Remaining Free Trial Days From Today (0–90)</label>
-            <input type="number" id="trial-exact-days-input" class="input mono" min="0" max="90" value="7" />
-            <small class="field-help">Updates this shop's trial expiry live on their Android phone.</small>
-          </div>
-        </div>
+          <div id="expenses-list" class="stack-list"></div>
+        </section>
+      </section>
+    </main>
 
-        <div id="extend-expiry-preview" class="preview-callout"></div>
-
-        <div class="field">
-          <label for="extend-note-input">Reference / Admin Note (Optional)</label>
-          <input type="text" id="extend-note-input" class="input" maxlength="64" placeholder="e.g. ADMIN_ADJUSTED or Cash Paid" />
-        </div>
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" data-close-modal="extend-modal">Cancel</button>
-        <button type="submit" id="confirm-extend-btn" class="btn btn-primary">Apply Changes Now</button>
-      </div>
-    </form>
-  </div>
-
-  <!-- MODAL: Confirm Sensitive Action -->
-  <div id="confirm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h3 id="confirm-modal-title">Confirm Action</h3>
-        <button type="button" class="icon-btn modal-close" data-close-modal="confirm-modal" aria-label="Close">&times;</button>
-      </div>
-      <div class="modal-body">
-        <p id="confirm-modal-message"></p>
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" data-close-modal="confirm-modal">Cancel</button>
-        <button type="button" id="confirm-modal-ok" class="btn btn-danger">Confirm</button>
-      </div>
-    </div>
+    <footer class="dash-footer">
+      <strong>SHOPBOARD</strong> &middot; Control Center of Your Business &middot; Powered By Sarfu Tech
+    </footer>
   </div>
 
   <script type="module" src="./app.js"></script>
