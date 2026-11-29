@@ -1,7 +1,8 @@
 /**
- * SHOPBOARD Owner Web Dashboard — Firebase Web Configuration
- * Live-synced directly to the SHOPBOARD Cloud Firestore database.
- * Strictly Owner-only: Staff accounts are blocked from accessing web analytics.
+ * SHOPBOARD Admin — Firebase Web Configuration
+ * Connected directly to the named Cloud Firestore database so all
+ * SHOPBOARD, Owner Web Dashboard & Public Storefront updates sync live
+ * without changing existing schema.
  */
 export const FIREBASE_CONFIG = {
   apiKey: "AIzaSyCr-trujUZHUzux-gODezY4_r0i6oIojG8",
@@ -13,3 +14,38 @@ export const FIREBASE_CONFIG = {
 
 export const FIRESTORE_DATABASE_ID =
   "ai-studio-android-vastraos-68e6eb3f-251f-4e69-99b1-158305af5e1e";
+
+export const ALLOWED_ADMIN_EMAIL = "smd640089@gmail.com";
+export const AUTHORIZED_ADMIN_LABEL = "Sarfu Techno";
+
+// Preserve existing live Firestore document & collection identifiers
+export const APP_CONFIG_DOC_ID = "vastraos_billing";
+export const PUBLIC_RELEASES_COLLECTION = "publicReleases";
+
+export const DEFAULT_APP_CONFIG = {
+  ownerUpiId: "vastraos.billing@upi",
+  ownerUpiName: "SHOPBOARD Software Technologies",
+  ownerUpiQrBase64: "",
+  planPriceInr: 299,
+  planDays: 30,
+  halfYearlyPriceInr: 1699,
+  halfYearlyDays: 180,
+  yearlyPriceInr: 2999,
+  yearlyDays: 365,
+  trialDays: 7,
+  instructions:
+    "Select your SHOPBOARD plan (Monthly ₹299 / Half Yearly ₹1,699 / Yearly ₹2,999), pay via UPI QR or UPI ID, and submit your 12-digit UTR number below for instant activation.",
+  maintenanceMode: false,
+  maintenanceMessage:
+    "SHOPBOARD is currently undergoing scheduled maintenance. Please check back shortly.",
+  latestAppVersionCode: 1,
+  latestAppVersionName: "1.0",
+  minSupportedVersionCode: 1,
+  updateUrl: "",
+  updateNotes: "",
+  telegramWebhookUrl: "",
+  adminPanelUrl: "",
+  webDashboardBaseUrl: "",
+  notifyOnNewAccount: true,
+  notifyOnUtrSubmit: true,
+};
