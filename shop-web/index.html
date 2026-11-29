@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>SHOPBOARD — Owner Web Dashboard • Control Center of Your Business</title>
+  <meta name="description" content="SHOPBOARD live-synced Owner Web Dashboard. Monitor real-time revenue, profit, UPI verification, staff sales & bargain discounts, inventory, and expenses from any browser." />
+  <meta name="theme-color" content="#6D28D9" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("shopboard_web_theme");
+        if (saved === "dark" || saved === "light") {
+          document.documentElement.setAttribute("data-theme", saved);
+        } else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+          document.documentElement.setAttribute("data-theme", "dark");
+        }
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- ===================================================================== -->
+  <!-- OWNER LOGIN VIEW (Strict Owner-Only Google Sign-In Gate)              -->
+  <!-- ===================================================================== -->
+  <main id="auth-view" class="auth-view">
+    <div class="auth-topbar">
+      <div class="brand-row">
+        <div class="brand-badge" aria-hidden="true">S</div>
+        <div>
+          <div class="brand-name">SHOPBOARD</div>
+          <div class="brand-tag">Control Center of Your Business</div>
+        </div>
+      </div>
+      <button type="button" class="icon-btn theme-toggle-btn" title="Toggle theme" aria-label="Toggle light or dark theme">
+        <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path></svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+      </button>
+    </div>
+
+    <section class="auth-card">
+      <div class="owner-only-pill">OWNER ONLY &bull; LIVE SYNCED</div>
+      <div class="auth-emblem" aria-hidden="true">
+        <svg viewBox="0 0 36 36" fill="none">
+          <rect x="2" y="2" width="32" height="32" rx="10" fill="url(#sbGrad)" />
+          <path d="M10 23h4v-5h-4v5Zm6 0h4V13h-4v10Zm6 0h4v-8h-4v8Z" fill="#fff" />
+          <defs>
+            <linearGradient id="sbGrad" x1="2" y1="2" x2="34" y2="34" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#7C3AED" />
+              <stop offset="1" stop-color="#4C1D95" />
+            </linearGradient>
+          </defs>
+        </svg>
+      </div>
+      <h1>SHOPBOARD Web Dashboard</h1>
+      <p class="auth-subtitle">
+        Sign in with the same <strong>Google Account</strong> used as <strong>Shop Owner</strong> in your SHOPBOARD Android app. Monitor live sales, profit, UPI verifications, staff discounts, and stock from laptop or phone.
+      </p>
+
+      <div id="requested-shop-pill" class="info-chip hidden"></div>
+      <div id="auth-error" class="alert alert-danger hidden" role="alert"></div>
+
+      <div id="auth-domain-help" class="alert alert-warning hidden">
+        <strong>One-Time Firebase Authorized Domain Setup:</strong>
+        <p>Add <code id="auth-hostname"></code> under Firebase Console &rarr; Authentication &rarr; Settings &rarr; Authorized domains, then reload.</p>
+      </div>
+
+      <button type="button" id="owner-signin-btn" class="btn btn-primary btn-lg btn-full">
+        <svg class="google-g" viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="#fff" d="M21.8 10.23h-9.6v3.72h5.52c-.24 1.32-.99 2.44-2.1 3.19v2.64h3.4c1.99-1.83 3.14-4.53 3.14-7.72 0-.63-.06-1.24-.16-1.83z"/>
+          <path fill="#fff" opacity=".88" d="M12.2 22c2.84 0 5.22-.94 6.96-2.55l-3.4-2.64c-.94.63-2.14 1.01-3.56 1.01-2.74 0-5.06-1.85-5.89-4.34H2.8v2.73C4.53 19.65 8.08 22 12.2 22z"/>
+          <path fill="#fff" opacity=".78" d="M6.31 13.48a6.06 6.06 0 0 1 0-3.84V6.91H2.8a10.17 10.17 0 0 0 0 9.3l3.51-2.73z"/>
+          <path fill="#fff" opacity=".95" d="M12.2 5.3c1.55 0 2.94.53 4.03 1.58l3.02-3.02C17.41 2.15 15.04 1.12 12.2 1.12 8.08 1.12 4.53 3.47 2.8 6.91l3.51 2.73c.83-2.49 3.15-4.34 5.89-4.34z"/>
+        </svg>
+        <span id="owner-signin-label">Owner Sign in with Google</span>
+      </button>
+
+      <div class="auth-security-note">
+        Zero-Trust Security: Staff members cannot open this web dashboard. Only verified Shop Owners can view profit, cost margins, and UPI verification controls.
+      </div>
+      <div class="powered-footer">Powered By Sarfu Tech</div>
+    </section>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- OWNER DASHBOARD SHELL                                                 -->
+  <!-- ===================================================================== -->
+  <div id="dashboard-shell" class="dashboard-shell hidden">
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand-badge sm" aria-hidden="true">S</div>
+        <div>
+          <div class="shop-heading-row">
+            <h1 id="shop-name-heading">SHOPBOARD</h1>
+            <span class="pill pill-live"><span class="live-dot"></span> Live Synced</span>
+            <span id="sub-status-pill" class="pill pill-neutral">Checking Plan...</span>
+          </div>
+          <div class="shop-meta-sub">
+            <span id="shop-meta-line">Owner Control Center</span>
+            <select id="shop-switcher" class="shop-switcher hidden" aria-label="Select shop"></select>
+          </div>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div class="range-pills" id="range-pills" role="group" aria-label="Date range">
+          <button type="button" class="range-pill active" data-range="TODAY">Today</button>
+          <button type="button" class="range-pill" data-range="7D">7 Days</button>
+          <button type="button" class="range-pill" data-range="28D">28 Days</button>
+          <button type="button" class="range-pill" data-range="ALL">All Time</button>
+        </div>
+        <button type="button" id="copy-link-btn" class="btn btn-secondary btn-sm" title="Copy direct link to this shop dashboard">Copy Link</button>
+        <button type="button" class="icon-btn theme-toggle-btn" title="Toggle theme" aria-label="Toggle theme">
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path></svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+        </button>
+        <button type="button" id="signout-btn" class="btn btn-secondary btn-sm">Sign Out</button>
+      </div>
+    </header>
+
+    <!-- Primary Tabs -->
+    <nav class="tab-bar" id="main-tabs" aria-label="Dashboard sections">
+      <button type="button" class="tab-btn active" data-tab="overview">Overview</button>
+      <button type="button" class="tab-btn" data-tab="upi">
+        UPI Audit <span id="upi-pending-badge" class="badge badge-warn hidden">0</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="staff">Staff &amp; Discounts</button>
+      <button type="button" class="tab-btn" data-tab="sales">Sales Ledger</button>
+      <button type="button" class="tab-btn" data-tab="inventory">Inventory &amp; Expenses</button>
+    </nav>
+
+    <main class="container">
+      <!-- TAB 1: OVERVIEW -->
+      <section id="tab-overview" class="tab-panel active">
+        <div class="kpi-grid">
+          <article class="kpi-card kpi-purple">
+            <div class="kpi-label">Net Revenue</div>
+            <div class="kpi-value mono" id="kpi-revenue">&#8377;0</div>
+            <div class="kpi-sub" id="kpi-bills">0 bills &middot; 0 units</div>
+          </article>
+          <article class="kpi-card kpi-emerald">
+            <div class="kpi-label">Est. Net Profit</div>
+            <div class="kpi-value mono" id="kpi-net-profit">&#8377;0</div>
+            <div class="kpi-sub" id="kpi-gross-profit">Gross &#8377;0 &minus; Expenses &#8377;0</div>
+          </article>
+          <article class="kpi-card kpi-blue">
+            <div class="kpi-label">Cash Collected</div>
+            <div class="kpi-value mono" id="kpi-cash">&#8377;0</div>
+            <div class="kpi-sub" id="kpi-discounts">Bargain Discounts: &#8377;0</div>
+          </article>
+          <article class="kpi-card kpi-amber">
+            <div class="kpi-label">UPI Verified / Pending</div>
+            <div class="kpi-value mono" id="kpi-upi-verified">&#8377;0</div>
+            <div class="kpi-sub" id="kpi-upi-pending">Pending Verification: &#8377;0</div>
+          </article>
+        </div>
+
+        <div class="two-col-grid">
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Pending UPI Verification</h2>
+                <p>Owner audit queue for QR / UPI sales</p>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" data-goto-tab="upi">Open Full Queue &rarr;</button>
+            </div>
+            <div id="overview-upi-list" class="stack-list"></div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Inventory Pulse &amp; Low Stock</h2>
+                <p id="overview-stock-summary">0 variants &middot; Stock value &#8377;0</p>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" data-goto-tab="inventory">View Stock &rarr;</button>
+            </div>
+            <div id="overview-low-stock-list" class="stack-list"></div>
+          </section>
+        </div>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Top Staff Sales &amp; Bargain Summary</h2>
+              <p>Live accountability by Seller (Owner &amp; Staff)</p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" data-goto-tab="staff">Manage Staff &rarr;</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Seller</th>
+                  <th>Bills</th>
+                  <th>Units</th>
+                  <th>Total Sales</th>
+                  <th>Bargain Discount</th>
+                  <th>Cash</th>
+                  <th>UPI Verified</th>
+                  <th>UPI Pending</th>
+                </tr>
+              </thead>
+              <tbody id="overview-staff-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <!-- TAB 2: UPI PAYMENT VERIFICATION AUDIT -->
+      <section id="tab-upi" class="tab-panel">
+        <div class="toolbar">
+          <div class="filter-pills" id="upi-filter-pills">
+            <button type="button" class="filter-pill active" data-upi-filter="PENDING">Pending <span id="upi-count-pending">0</span></button>
+            <button type="button" class="filter-pill" data-upi-filter="VERIFIED">Verified <span id="upi-count-verified">0</span></button>
+            <button type="button" class="filter-pill" data-upi-filter="ALL">All UPI <span id="upi-count-all">0</span></button>
+          </div>
+          <input type="search" id="upi-search-input" class="input search-input" placeholder="Search invoice, staff, customer..." />
+        </div>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>UPI Payment Verification Queue</h2>
+              <p>Verify received UPI/QR payments in 1 tap. Changes sync immediately to your SHOPBOARD Android app.</p>
+            </div>
+          </div>
+          <div id="upi-queue-list" class="stack-list"></div>
+        </section>
+      </section>
+
+      <!-- TAB 3: STAFF SALES AUDIT & LIVE ACCESS CONTROL -->
+      <section id="tab-staff" class="tab-panel">
+        <div class="two-col-grid">
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Active &amp; Deactivated Staff</h2>
+                <p>Toggle staff access live. Deactivating immediately blocks their SHOPBOARD Android workspace.</p>
+              </div>
+            </div>
+            <div id="staff-members-list" class="stack-list"></div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Pending Staff Invitations</h2>
+                <p>Created from your SHOPBOARD Android app &rarr; Staff Management</p>
+              </div>
+            </div>
+            <div id="staff-invites-list" class="stack-list"></div>
+          </section>
+        </div>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Staff Sales &amp; Bargain Discount Audit</h2>
+              <p>Complete breakdown for the selected date range</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Seller</th>
+                  <th>Role</th>
+                  <th>Bills</th>
+                  <th>Units</th>
+                  <th>Total Sales</th>
+                  <th>Bargain Discount</th>
+                  <th>Cash</th>
+                  <th>UPI Verified</th>
+                  <th>UPI Pending</th>
+                </tr>
+              </thead>
+              <tbody id="full-staff-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <!-- TAB 4: SALES LEDGER -->
+      <section id="tab-sales" class="tab-panel">
+        <div class="toolbar">
+          <div class="filter-pills" id="sales-filter-pills">
+            <button type="button" class="filter-pill active" data-sales-filter="ALL">All Sales</button>
+            <button type="button" class="filter-pill" data-sales-filter="CASH">Cash</button>
+            <button type="button" class="filter-pill" data-sales-filter="QR">UPI / QR</button>
+            <button type="button" class="filter-pill" data-sales-filter="STAFF">Staff Bills</button>
+          </div>
+          <input type="search" id="sales-search-input" class="input search-input" placeholder="Search invoice, customer, staff..." />
+        </div>
+
+        <section class="panel">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Invoice &amp; Time</th>
+                  <th>Customer</th>
+                  <th>Sold By</th>
+                  <th>Discount</th>
+                  <th>Total</th>
+                  <th>Payment</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="sales-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <!-- TAB 5: INVENTORY & EXPENSES -->
+      <section id="tab-inventory" class="tab-panel">
+        <div class="kpi-grid kpi-grid-3">
+          <article class="kpi-card kpi-purple">
+            <div class="kpi-label">Total Stock Units</div>
+            <div class="kpi-value mono" id="inv-total-units">0</div>
+            <div class="kpi-sub" id="inv-variant-count">0 active variants</div>
+          </article>
+          <article class="kpi-card kpi-emerald">
+            <div class="kpi-label">Stock Cost Valuation</div>
+            <div class="kpi-value mono" id="inv-cost-val">&#8377;0</div>
+            <div class="kpi-sub" id="inv-retail-val">Retail Value: &#8377;0</div>
+          </article>
+          <article class="kpi-card kpi-rose">
+            <div class="kpi-label">Low / Out of Stock</div>
+            <div class="kpi-value mono" id="inv-low-count">0</div>
+            <div class="kpi-sub" id="inv-expense-total">Period Expenses: &#8377;0</div>
+          </article>
+        </div>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Live Inventory Stock</h2>
+              <p>Real-time stock quantities synced from every sale</p>
+            </div>
+            <input type="search" id="inv-search-input" class="input search-input" placeholder="Search garment, SKU, colour, size..." />
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Garment &amp; Variant</th>
+                  <th>SKU / Barcode</th>
+                  <th>Qty</th>
+                  <th>Cost</th>
+                  <th>Selling Price</th>
+                  <th>Stock Value</th>
+                </tr>
+              </thead>
+              <tbody id="inventory-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Shop Expenses</h2>
+              <p>Recorded operating expenses in the selected date range</p>
+            </div>
+          </div>
+          <div id="expenses-list" class="stack-list"></div>
+        </section>
+      </section>
+    </main>
+
+    <footer class="dash-footer">
+      <strong>SHOPBOARD</strong> &middot; Control Center of Your Business &middot; Powered By Sarfu Tech
+    </footer>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
