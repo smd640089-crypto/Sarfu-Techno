@@ -60,6 +60,7 @@ const state = {
   staffMembers: [],
   activeTab: "dashboard",
   chartRange: "7D",
+  selectedChartIndex: null,
   reportsRange: "7D",
   inventoryFilter: "ALL",
   salesPaymentFilter: "ALL",
@@ -517,24 +518,55 @@ function renderDashboard() {
   renderRecentTransactions();
 }
 
+let salesChartResizeObserver = null;
+let salesChartResizeRaf = 0;
+
+function isUpiPaymentMethod(method) {
+  const m = String(method || "").toUpperCase();
+  return m === "QR" || m === "UPI" || m === "ONLINE";
+}
+
 function renderSalesOverviewChart(completedSales) {
   const wrap = $("sales-chart-wrap");
+  if (!wrap) return;
+
   const buckets = buildChartBuckets(completedSales, state.chartRange);
-  const width = 660;
-  const height = 235;
-  const pad = { top: 18, right: 20, bottom: 32, left: 48 };
-  const innerW = width - pad.left - pad.right;
+  const measuredW = Math.round(wrap.getBoundingClientRect().width || wrap.clientWidth || 0);
+  const width = Math.max(280, measuredW || 340);
+  const isCompact = width < 460;
+  const height = isCompact ? 210 : 242;
+  const pad = {
+    top: 20,
+    right: isCompact ? 22 : 26,
+    bottom: 32,
+    left: isCompact ? 44 : 50,
+  };
+  const innerW = Math.max(120, width - pad.left - pad.right);
   const innerH = height - pad.top - pad.bottom;
 
   const maxRaw = Math.max(...buckets.map((b) => b.value), 0);
   const maxVal = maxRaw <= 0 ? 1000 : Math.ceil(maxRaw / 100) * 100;
-  const yTicks = 5;
+  const yTicks = 4;
 
   const points = buckets.map((b, i) => {
     const x = pad.left + (buckets.length === 1 ? innerW / 2 : (i / (buckets.length - 1)) * innerW);
     const y = pad.top + innerH - (b.value / maxVal) * innerH;
     return { x, y, ...b };
   });
+
+  // Determine default active point: keep valid user selection, otherwise latest day with sales (or last bucket)
+  let activeIdx = state.selectedChartIndex;
+  if (activeIdx === null || activeIdx < 0 || activeIdx >= points.length) {
+    let lastNonZero = -1;
+    for (let i = points.length - 1; i >= 0; i--) {
+      if (points[i].value > 0) {
+        lastNonZero = i;
+        break;
+      }
+    }
+    activeIdx = lastNonZero >= 0 ? lastNonZero : Math.max(0, points.length - 1);
+    state.selectedChartIndex = activeIdx;
+  }
 
   // Smooth cubic bezier curve path
   let lineD = "";
@@ -558,87 +590,259 @@ function renderSalesOverviewChart(completedSales) {
     const y = pad.top + innerH - (i / yTicks) * innerH;
     const label = val >= 1000 ? `${(val / 1000).toFixed(val % 1000 === 0 ? 0 : 1)}k` : String(val);
     gridLines += `
-      <line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${width - pad.right}" y2="${y.toFixed(1)}" stroke="#E6EEE9" stroke-dasharray="${i === 0 ? "0" : "4 4"}" stroke-width="1" />
-      <text x="${pad.left - 10}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="#7A8C81" font-size="11" font-weight="500">${label}</text>
+      <line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${width - pad.right}" y2="${y.toFixed(1)}" stroke="#EDE8F8" stroke-dasharray="${i === 0 ? "0" : "4 4"}" stroke-width="1" />
+      <text x="${pad.left - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="#7D7896" font-size="${isCompact ? 10.5 : 11}" font-weight="500">${label}</text>
     `;
   }
 
+  // Auto-spaced X-axis labels so 30D, 7D, and Today never collide or clip on mobile
+  const maxXLabels = state.chartRange === "30D" ? (isCompact ? 5 : 7) : points.length;
+  const labelStep = points.length > maxXLabels ? Math.ceil((points.length - 1) / (maxXLabels - 1)) : 1;
   const xLabels = points
     .map((p, idx) => {
-      if (state.chartRange === "30D" && idx % 5 !== 0 && idx !== points.length - 1) return "";
-      return `<text x="${p.x.toFixed(1)}" y="${height - 8}" text-anchor="middle" fill="#64746A" font-size="11.5" font-weight="500">${escapeHtml(p.label)}</text>`;
+      if (state.chartRange === "30D") {
+        const isLast = idx === points.length - 1;
+        const isStep = idx % labelStep === 0;
+        const tooCloseToLast = !isLast && points.length - 1 - idx < Math.max(2, Math.floor(labelStep * 0.6));
+        if ((!isStep && !isLast) || tooCloseToLast) return "";
+      }
+      const anchor = idx === 0 && isCompact ? "start" : idx === points.length - 1 && isCompact ? "end" : "middle";
+      const tx = idx === 0 && isCompact ? p.x - 4 : idx === points.length - 1 && isCompact ? p.x + 4 : p.x;
+      return `<text x="${tx.toFixed(1)}" y="${height - 8}" text-anchor="${anchor}" fill="#6B6782" font-size="${isCompact ? 10.5 : 11.5}" font-weight="600" class="chart-x-label" data-idx="${idx}">${escapeHtml(p.label)}</text>`;
     })
     .join("");
 
+  const dotRadius = state.chartRange === "30D" ? (isCompact ? 3 : 3.6) : (isCompact ? 4.2 : 4.8);
   const dots = points
     .map(
       (p, idx) => `
       <circle
         cx="${p.x.toFixed(1)}"
         cy="${p.y.toFixed(1)}"
-        r="5"
+        r="${dotRadius}"
         fill="#FFFFFF"
         stroke="#7F3FF7"
-        stroke-width="2.5"
+        stroke-width="2.2"
         class="chart-dot"
         data-idx="${idx}"
-        style="cursor:pointer; opacity:${p.value > 0 ? 1 : 0.35}"
+        style="opacity:${p.value > 0 ? 1 : 0.38}"
       />`
     )
     .join("");
 
+  const activePt = points[activeIdx] || { x: pad.left, y: pad.top + innerH, fullLabel: "—", value: 0, billCount: 0, cashTotal: 0, upiTotal: 0 };
+
   wrap.innerHTML = `
-    <svg viewBox="0 0 ${width} ${height}" class="sales-chart-svg" preserveAspectRatio="none">
-      <defs>
-        <linearGradient id="merchantAreaGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#7F3FF7" stop-opacity="0.34" />
-          <stop offset="100%" stop-color="#A77BFF" stop-opacity="0.02" />
-        </linearGradient>
-      </defs>
-      ${gridLines}
-      <path d="${areaD}" fill="url(#merchantAreaGrad)" />
-      <path d="${lineD}" fill="none" stroke="#6428D9" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
-      ${dots}
-      ${xLabels}
-    </svg>
-    <div id="sales-chart-tooltip" class="chart-tooltip hidden"></div>
+    <div id="sales-chart-inspector" class="chart-inspector-bar" aria-live="polite"></div>
+    <div class="sales-chart-stage">
+      <svg
+        id="sales-chart-svg"
+        viewBox="0 0 ${width} ${height}"
+        width="${width}"
+        height="${height}"
+        class="sales-chart-svg"
+        role="img"
+        aria-label="Interactive sales overview chart"
+      >
+        <defs>
+          <linearGradient id="merchantAreaGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#7F3FF7" stop-opacity="0.30" />
+            <stop offset="100%" stop-color="#A77BFF" stop-opacity="0.02" />
+          </linearGradient>
+        </defs>
+        ${gridLines}
+        <line
+          id="sales-chart-crosshair"
+          x1="${activePt.x.toFixed(1)}"
+          y1="${pad.top}"
+          x2="${activePt.x.toFixed(1)}"
+          y2="${(pad.top + innerH).toFixed(1)}"
+          stroke="#7F3FF7"
+          stroke-opacity="0.45"
+          stroke-dasharray="4 3"
+          stroke-width="1.5"
+        />
+        <path d="${areaD}" fill="url(#merchantAreaGrad)" />
+        <path d="${lineD}" fill="none" stroke="#6428D9" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+        ${dots}
+        <circle
+          id="sales-chart-halo"
+          cx="${activePt.x.toFixed(1)}"
+          cy="${activePt.y.toFixed(1)}"
+          r="11"
+          fill="#7F3FF7"
+          fill-opacity="0.18"
+        />
+        <circle
+          id="sales-chart-active-dot"
+          cx="${activePt.x.toFixed(1)}"
+          cy="${activePt.y.toFixed(1)}"
+          r="6"
+          fill="#7F3FF7"
+          stroke="#FFFFFF"
+          stroke-width="2.5"
+        />
+        ${xLabels}
+        <rect
+          id="sales-chart-hit-area"
+          x="${pad.left - 12}"
+          y="${pad.top - 10}"
+          width="${innerW + 24}"
+          height="${innerH + 34}"
+          fill="transparent"
+          style="cursor:pointer"
+        />
+      </svg>
+    </div>
   `;
 
-  const tooltip = $("sales-chart-tooltip");
-  wrap.querySelectorAll(".chart-dot").forEach((dot) => {
-    dot.addEventListener("mouseenter", () => {
-      const idx = Number(dot.dataset.idx);
-      const pt = points[idx];
-      if (!pt) return;
-      tooltip.textContent = `${pt.fullLabel}: ${formatInr(pt.value)}`;
-      tooltip.style.left = `${(pt.x / width) * 100}%`;
-      tooltip.style.top = `${(pt.y / height) * 100}%`;
-      tooltip.classList.remove("hidden");
+  const inspectorEl = $("sales-chart-inspector");
+  const crosshairEl = $("sales-chart-crosshair");
+  const haloEl = $("sales-chart-halo");
+  const activeDotEl = $("sales-chart-active-dot");
+  const svgEl = $("sales-chart-svg");
+
+  function setActivePoint(idx) {
+    const clamped = Math.max(0, Math.min(points.length - 1, idx));
+    const pt = points[clamped];
+    if (!pt) return;
+    state.selectedChartIndex = clamped;
+
+    if (crosshairEl) {
+      crosshairEl.setAttribute("x1", pt.x.toFixed(1));
+      crosshairEl.setAttribute("x2", pt.x.toFixed(1));
+    }
+    if (haloEl) {
+      haloEl.setAttribute("cx", pt.x.toFixed(1));
+      haloEl.setAttribute("cy", pt.y.toFixed(1));
+    }
+    if (activeDotEl) {
+      activeDotEl.setAttribute("cx", pt.x.toFixed(1));
+      activeDotEl.setAttribute("cy", pt.y.toFixed(1));
+    }
+
+    wrap.querySelectorAll(".chart-x-label").forEach((lbl) => {
+      const isSelected = Number(lbl.dataset.idx) === clamped;
+      lbl.setAttribute("fill", isSelected ? "#6428D9" : "#6B6782");
+      lbl.setAttribute("font-weight", isSelected ? "800" : "600");
     });
-    dot.addEventListener("mouseleave", () => tooltip.classList.add("hidden"));
+
+    if (inspectorEl) {
+      const billsLabel = `${pt.billCount} ${pt.billCount === 1 ? "Bill" : "Bills"}`;
+      inspectorEl.innerHTML = `
+        <div class="inspector-main">
+          <div class="inspector-date-row">
+            <span class="inspector-date">${escapeHtml(pt.fullLabel)}</span>
+            <span class="inspector-bills-pill">${billsLabel}</span>
+          </div>
+          <div class="inspector-sales-val">${formatInr(pt.value)}</div>
+        </div>
+        <div class="inspector-split">
+          <span class="split-chip split-cash"><i class="split-dot"></i>Cash ${formatInr(pt.cashTotal)}</span>
+          <span class="split-chip split-upi"><i class="split-dot"></i>UPI ${formatInr(pt.upiTotal)}</span>
+        </div>
+      `;
+    }
+  }
+
+  function pickIndexFromClientX(clientX) {
+    if (!svgEl || points.length === 0) return;
+    const rect = svgEl.getBoundingClientRect();
+    if (!rect.width) return;
+    const relX = ((clientX - rect.left) / rect.width) * width;
+    let bestIdx = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < points.length; i++) {
+      const dist = Math.abs(points[i].x - relX);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestIdx = i;
+      }
+    }
+    setActivePoint(bestIdx);
+  }
+
+  setActivePoint(activeIdx);
+
+  let isDragging = false;
+  svgEl.addEventListener("pointerdown", (e) => {
+    isDragging = true;
+    pickIndexFromClientX(e.clientX);
   });
+  svgEl.addEventListener("pointermove", (e) => {
+    if (e.pointerType === "mouse" || isDragging) {
+      pickIndexFromClientX(e.clientX);
+    }
+  });
+  svgEl.addEventListener("pointerup", () => { isDragging = false; });
+  svgEl.addEventListener("pointercancel", () => { isDragging = false; });
+  svgEl.addEventListener("click", (e) => {
+    pickIndexFromClientX(e.clientX);
+  });
+
+  // Re-measure cleanly on phone rotation, browser resize, or desktop-mode toggle
+  if (!salesChartResizeObserver && typeof ResizeObserver !== "undefined") {
+    let lastW = width;
+    salesChartResizeObserver = new ResizeObserver((entries) => {
+      const nextW = Math.round(entries[0]?.contentRect?.width || 0);
+      if (nextW >= 240 && Math.abs(nextW - lastW) > 6) {
+        lastW = nextW;
+        cancelAnimationFrame(salesChartResizeRaf);
+        salesChartResizeRaf = requestAnimationFrame(() => {
+          if (state.activeTab === "dashboard" && state.activeShop) {
+            const validSales = state.sales.filter((s) => s.status !== "REFUNDED");
+            renderSalesOverviewChart(validSales);
+          }
+        });
+      }
+    });
+    salesChartResizeObserver.observe(wrap);
+  }
+}
+
+function aggregateSalesBucket(salesList) {
+  let value = 0;
+  let cashTotal = 0;
+  let upiTotal = 0;
+  salesList.forEach((s) => {
+    const amt = Number(s.finalTotal) || 0;
+    value += amt;
+    if (isUpiPaymentMethod(s.paymentMethod)) {
+      upiTotal += amt;
+    } else {
+      cashTotal += amt;
+    }
+  });
+  return {
+    value,
+    billCount: salesList.length,
+    cashTotal,
+    upiTotal,
+  };
 }
 
 function buildChartBuckets(completedSales, range) {
   const now = new Date();
   if (range === "TODAY") {
     const slots = [
-      { label: "9 AM", fullLabel: "Morning (0-11)", start: 0, end: 12 },
-      { label: "12 PM", fullLabel: "Midday (12-14)", start: 12, end: 15 },
-      { label: "3 PM", fullLabel: "Afternoon (15-17)", start: 15, end: 18 },
-      { label: "6 PM", fullLabel: "Evening (18-20)", start: 18, end: 21 },
-      { label: "9 PM", fullLabel: "Night (21-24)", start: 21, end: 24 },
+      { label: "9 AM", fullLabel: "Today • Morning (12 AM–12 PM)", start: 0, end: 12 },
+      { label: "12 PM", fullLabel: "Today • Midday (12–3 PM)", start: 12, end: 15 },
+      { label: "3 PM", fullLabel: "Today • Afternoon (3–6 PM)", start: 15, end: 18 },
+      { label: "6 PM", fullLabel: "Today • Evening (6–9 PM)", start: 18, end: 21 },
+      { label: "9 PM", fullLabel: "Today • Night (9 PM–12 AM)", start: 21, end: 24 },
     ];
     const todayStart = startOfTodayMillis();
     const todayOnly = completedSales.filter((s) => toMillis(s.createdAt) >= todayStart);
     return slots.map((slot) => {
-      const sum = todayOnly
-        .filter((s) => {
-          const h = new Date(toMillis(s.createdAt)).getHours();
-          return h >= slot.start && h < slot.end;
-        })
-        .reduce((acc, s) => acc + (Number(s.finalTotal) || 0), 0);
-      return { label: slot.label, fullLabel: slot.fullLabel, value: sum };
+      const matched = todayOnly.filter((s) => {
+        const h = new Date(toMillis(s.createdAt)).getHours();
+        return h >= slot.start && h < slot.end;
+      });
+      return {
+        label: slot.label,
+        fullLabel: slot.fullLabel,
+        ...aggregateSalesBucket(matched),
+      };
     });
   }
 
@@ -650,12 +854,10 @@ function buildChartBuckets(completedSales, range) {
     d.setDate(d.getDate() - i);
     const startMs = d.getTime();
     const endMs = startMs + 86400000;
-    const sum = completedSales
-      .filter((s) => {
-        const ms = toMillis(s.createdAt);
-        return ms >= startMs && ms < endMs;
-      })
-      .reduce((acc, s) => acc + (Number(s.finalTotal) || 0), 0);
+    const matched = completedSales.filter((s) => {
+      const ms = toMillis(s.createdAt);
+      return ms >= startMs && ms < endMs;
+    });
 
     const label =
       range === "7D"
@@ -663,8 +865,8 @@ function buildChartBuckets(completedSales, range) {
         : d.toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
     buckets.push({
       label,
-      fullLabel: d.toLocaleDateString("en-IN", { day: "2-digit", month: "short" }),
-      value: sum,
+      fullLabel: d.toLocaleDateString("en-IN", { weekday: "short", day: "2-digit", month: "short" }),
+      ...aggregateSalesBucket(matched),
     });
   }
   return buckets;
@@ -1691,6 +1893,7 @@ $("chart-range-tabs").addEventListener("click", (e) => {
   const btn = e.target.closest(".seg-btn");
   if (!btn) return;
   state.chartRange = btn.dataset.range;
+  state.selectedChartIndex = null;
   $("chart-range-tabs").querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b === btn));
   renderDashboard();
 });
