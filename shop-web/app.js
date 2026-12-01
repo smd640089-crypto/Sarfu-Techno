@@ -33,7 +33,7 @@ import {
   APP_CONFIG_DOC_ID,
 } from "./firebase-config.js";
 
-const app = initializeApp(FIREBASE_CONFIG);
+const app = initializeApp(FIREBASE_CONFIG, "my-merchant-owner-dashboard");
 const auth = getAuth(app);
 const db = initializeFirestore(app, {}, FIRESTORE_DATABASE_ID);
 const googleProvider = new GoogleAuthProvider();
@@ -257,10 +257,16 @@ onAuthStateChanged(auth, async (user) => {
   }
 
   try {
-    // Strictly load shops where signed-in user is the Shop Owner (ownerUid == uid)
-    const ownedQuery = query(collection(db, "shops"), where("ownerUid", "==", user.uid));
-    const snap = await getDocs(ownedQuery);
-    const shops = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    // Query using memberUids (matches zero-trust Firestore rules for EVERY shop owner)
+    // and strictly verify ownerUid === user.uid so non-owner staff cannot enter Owner Dashboard.
+    const memberShopsQuery = query(
+      collection(db, "shops"),
+      where("memberUids", "array-contains", user.uid)
+    );
+    const snap = await getDocs(memberShopsQuery);
+    const shops = snap.docs
+      .map((d) => ({ id: d.id, ...d.data() }))
+      .filter((s) => s.ownerUid === user.uid);
 
     if (shops.length === 0) {
       $("blocked-title").textContent = "Shop Owner Account Required";
