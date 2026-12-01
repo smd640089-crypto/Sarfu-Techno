@@ -1,384 +1,840 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>SHOPBOARD — Owner Web Dashboard • Control Center of Your Business</title>
-  <meta name="description" content="SHOPBOARD live-synced Owner Web Dashboard. Monitor real-time revenue, profit, UPI verification, staff sales & bargain discounts, inventory, and expenses from any browser." />
-  <meta name="theme-color" content="#6D28D9" />
+  <title>My Merchant — Complete Business Management Dashboard</title>
+  <meta name="description" content="My Merchant Owner Web Dashboard — Complete Business Management by Sarfu Tech. Live sales, inventory, staff performance, and ERP reports." />
+  <meta name="theme-color" content="#6428D9" />
+  <link rel="icon" type="image/png" href="./my-merchant-logo.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css" />
-  <script>
-    (function () {
-      try {
-        var saved = localStorage.getItem("shopboard_web_theme");
-        if (saved === "dark" || saved === "light") {
-          document.documentElement.setAttribute("data-theme", saved);
-        } else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
-          document.documentElement.setAttribute("data-theme", "dark");
-        }
-      } catch (e) {}
-    })();
-  </script>
 </head>
 <body>
+  <!-- Toast Notification Stack -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <!-- ===================================================================== -->
-  <!-- OWNER LOGIN VIEW (Strict Owner-Only Google Sign-In Gate)              -->
+  <!-- OWNER LOGIN SCREEN (Strictly Shop Owner Only)                         -->
   <!-- ===================================================================== -->
-  <main id="auth-view" class="auth-view">
-    <div class="auth-topbar">
-      <div class="brand-row">
-        <div class="brand-badge" aria-hidden="true">S</div>
-        <div>
-          <div class="brand-name">SHOPBOARD</div>
-          <div class="brand-tag">Control Center of Your Business</div>
-        </div>
-      </div>
-      <button type="button" class="icon-btn theme-toggle-btn" title="Toggle theme" aria-label="Toggle light or dark theme">
-        <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path></svg>
-        <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
-      </button>
-    </div>
-
+  <main id="auth-screen" class="auth-screen">
     <section class="auth-card">
-      <div class="owner-only-pill">OWNER ONLY &bull; LIVE SYNCED</div>
-      <div class="auth-emblem" aria-hidden="true">
-        <svg viewBox="0 0 36 36" fill="none">
-          <rect x="2" y="2" width="32" height="32" rx="10" fill="url(#sbGrad)" />
-          <path d="M10 23h4v-5h-4v5Zm6 0h4V13h-4v10Zm6 0h4v-8h-4v8Z" fill="#fff" />
-          <defs>
-            <linearGradient id="sbGrad" x1="2" y1="2" x2="34" y2="34" gradientUnits="userSpaceOnUse">
-              <stop stop-color="#7C3AED" />
-              <stop offset="1" stop-color="#4C1D95" />
-            </linearGradient>
-          </defs>
-        </svg>
+      <div class="auth-logo-box">
+        <img src="./my-merchant-logo.png" alt="My Merchant Logo" />
       </div>
-      <h1>SHOPBOARD Web Dashboard</h1>
-      <p class="auth-subtitle">
-        Sign in with the same <strong>Google Account</strong> used as <strong>Shop Owner</strong> in your SHOPBOARD Android app. Monitor live sales, profit, UPI verifications, staff discounts, and stock from laptop or phone.
+      <div class="auth-eyebrow">OWNER WEB DASHBOARD</div>
+      <h1 class="auth-title">My Merchant</h1>
+      <p class="auth-tagline">Complete Business Management</p>
+      <p class="auth-desc">
+        Sign in with your Shop Owner Google account to access live sales analytics, stock inventory, staff performance, and business reports in real time.
       </p>
 
-      <div id="requested-shop-pill" class="info-chip hidden"></div>
-      <div id="auth-error" class="alert alert-danger hidden" role="alert"></div>
+      <div id="auth-error-box" class="alert-box alert-danger hidden" role="alert"></div>
 
-      <div id="auth-domain-help" class="alert alert-warning hidden">
-        <strong>One-Time Firebase Authorized Domain Setup:</strong>
-        <p>Add <code id="auth-hostname"></code> under Firebase Console &rarr; Authentication &rarr; Settings &rarr; Authorized domains, then reload.</p>
+      <div id="unauthorized-domain-box" class="alert-box alert-warning hidden">
+        <div class="alert-title">Firebase Authorized Domain Needed</div>
+        <p>Add <code id="auth-hostname-code"></code> under Firebase Console &rarr; Authentication &rarr; Settings &rarr; Authorized domains, then reload.</p>
       </div>
 
-      <button type="button" id="owner-signin-btn" class="btn btn-primary btn-lg btn-full">
-        <svg class="google-g" viewBox="0 0 24 24" aria-hidden="true">
+      <button type="button" id="owner-google-signin-btn" class="btn-google-signin">
+        <svg class="google-icon" viewBox="0 0 24 24" aria-hidden="true">
           <path fill="#fff" d="M21.8 10.23h-9.6v3.72h5.52c-.24 1.32-.99 2.44-2.1 3.19v2.64h3.4c1.99-1.83 3.14-4.53 3.14-7.72 0-.63-.06-1.24-.16-1.83z"/>
           <path fill="#fff" opacity=".88" d="M12.2 22c2.84 0 5.22-.94 6.96-2.55l-3.4-2.64c-.94.63-2.14 1.01-3.56 1.01-2.74 0-5.06-1.85-5.89-4.34H2.8v2.73C4.53 19.65 8.08 22 12.2 22z"/>
           <path fill="#fff" opacity=".78" d="M6.31 13.48a6.06 6.06 0 0 1 0-3.84V6.91H2.8a10.17 10.17 0 0 0 0 9.3l3.51-2.73z"/>
           <path fill="#fff" opacity=".95" d="M12.2 5.3c1.55 0 2.94.53 4.03 1.58l3.02-3.02C17.41 2.15 15.04 1.12 12.2 1.12 8.08 1.12 4.53 3.47 2.8 6.91l3.51 2.73c.83-2.49 3.15-4.34 5.89-4.34z"/>
         </svg>
-        <span id="owner-signin-label">Owner Sign in with Google</span>
+        <span id="owner-signin-label">Shop Owner Login</span>
       </button>
 
-      <div class="auth-security-note">
-        Zero-Trust Security: Staff members cannot open this web dashboard. Only verified Shop Owners can view profit, cost margins, and UPI verification controls.
+      <div class="auth-powered-footer">
+        <img src="./sarfu-tech-logo.png" alt="Sarfu Tech" class="auth-sarfu-logo" />
+        <span>Powered By <strong>Sarfu Tech</strong></span>
       </div>
-      <div class="powered-footer">Powered By Sarfu Tech</div>
     </section>
   </main>
 
   <!-- ===================================================================== -->
-  <!-- OWNER DASHBOARD SHELL                                                 -->
+  <!-- ACCESS BLOCKED / NO SHOP FOUND VIEW                                   -->
   <!-- ===================================================================== -->
-  <div id="dashboard-shell" class="dashboard-shell hidden">
-    <header class="topbar">
-      <div class="topbar-left">
-        <div class="brand-badge sm" aria-hidden="true">S</div>
-        <div>
-          <div class="shop-heading-row">
-            <h1 id="shop-name-heading">SHOPBOARD</h1>
-            <span class="pill pill-live"><span class="live-dot"></span> Live Synced</span>
-            <span id="sub-status-pill" class="pill pill-neutral">Checking Plan...</span>
-          </div>
-          <div class="shop-meta-sub">
-            <span id="shop-meta-line">Owner Control Center</span>
-            <select id="shop-switcher" class="shop-switcher hidden" aria-label="Select shop"></select>
-          </div>
-        </div>
+  <main id="blocked-screen" class="auth-screen hidden">
+    <section class="auth-card">
+      <div class="auth-logo-box">
+        <img src="./my-merchant-logo.png" alt="My Merchant Logo" />
       </div>
-
-      <div class="topbar-right">
-        <div class="range-pills" id="range-pills" role="group" aria-label="Date range">
-          <button type="button" class="range-pill active" data-range="TODAY">Today</button>
-          <button type="button" class="range-pill" data-range="7D">7 Days</button>
-          <button type="button" class="range-pill" data-range="28D">28 Days</button>
-          <button type="button" class="range-pill" data-range="ALL">All Time</button>
-        </div>
-        <button type="button" id="copy-link-btn" class="btn btn-secondary btn-sm" title="Copy direct link to this shop dashboard">Copy Link</button>
-        <button type="button" class="icon-btn theme-toggle-btn" title="Toggle theme" aria-label="Toggle theme">
-          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path></svg>
-          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
-        </button>
-        <button type="button" id="signout-btn" class="btn btn-secondary btn-sm">Sign Out</button>
-      </div>
-    </header>
-
-    <!-- Primary Tabs -->
-    <nav class="tab-bar" id="main-tabs" aria-label="Dashboard sections">
-      <button type="button" class="tab-btn active" data-tab="overview">Overview</button>
-      <button type="button" class="tab-btn" data-tab="upi">
-        UPI Audit <span id="upi-pending-badge" class="badge badge-warn hidden">0</span>
+      <h2 id="blocked-title" class="auth-title" style="font-size: 1.45rem;">Owner Access Only</h2>
+      <p id="blocked-message" class="auth-desc">
+        This web dashboard is strictly available to registered Shop Owners. Please sign in with the Google account linked to your My Merchant shop.
+      </p>
+      <button type="button" id="blocked-signout-btn" class="btn-google-signin">
+        Sign Out &amp; Switch Account
       </button>
-      <button type="button" class="tab-btn" data-tab="staff">Staff &amp; Discounts</button>
-      <button type="button" class="tab-btn" data-tab="sales">Sales Ledger</button>
-      <button type="button" class="tab-btn" data-tab="inventory">Inventory &amp; Expenses</button>
-    </nav>
+      <div class="auth-powered-footer">
+        <span>Powered By <strong>Sarfu Tech</strong></span>
+      </div>
+    </section>
+  </main>
 
-    <main class="container">
-      <!-- TAB 1: OVERVIEW -->
-      <section id="tab-overview" class="tab-panel active">
-        <div class="kpi-grid">
-          <article class="kpi-card kpi-purple">
-            <div class="kpi-label">Net Revenue</div>
-            <div class="kpi-value mono" id="kpi-revenue">&#8377;0</div>
-            <div class="kpi-sub" id="kpi-bills">0 bills &middot; 0 units</div>
-          </article>
-          <article class="kpi-card kpi-emerald">
-            <div class="kpi-label">Est. Net Profit</div>
-            <div class="kpi-value mono" id="kpi-net-profit">&#8377;0</div>
-            <div class="kpi-sub" id="kpi-gross-profit">Gross &#8377;0 &minus; Expenses &#8377;0</div>
-          </article>
-          <article class="kpi-card kpi-blue">
-            <div class="kpi-label">Cash Collected</div>
-            <div class="kpi-value mono" id="kpi-cash">&#8377;0</div>
-            <div class="kpi-sub" id="kpi-discounts">Bargain Discounts: &#8377;0</div>
-          </article>
-          <article class="kpi-card kpi-amber">
-            <div class="kpi-label">UPI Verified / Pending</div>
-            <div class="kpi-value mono" id="kpi-upi-verified">&#8377;0</div>
-            <div class="kpi-sub" id="kpi-upi-pending">Pending Verification: &#8377;0</div>
-          </article>
+  <!-- ===================================================================== -->
+  <!-- MY MERCHANT ERP DASHBOARD SHELL                                       -->
+  <!-- ===================================================================== -->
+  <div id="dashboard-shell" class="erp-shell hidden">
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebar-backdrop" class="sidebar-backdrop hidden"></div>
+
+    <!-- Left Deep Green ERP Sidebar -->
+    <aside id="erp-sidebar" class="erp-sidebar" aria-label="My Merchant navigation">
+      <div class="sidebar-brand">
+        <div class="sidebar-brand-row">
+          <div class="sidebar-logo-tile">
+            <img src="./my-merchant-logo.png" alt="My Merchant" />
+          </div>
+          <div class="sidebar-brand-text">
+            <div class="sidebar-brand-name">MY MERCHANT</div>
+            <div class="sidebar-brand-sub">COMPLETE BUSINESS MANAGEMENT</div>
+          </div>
+        </div>
+        <button type="button" id="close-sidebar-btn" class="sidebar-close-btn" aria-label="Close navigation">&times;</button>
+      </div>
+
+      <nav class="sidebar-nav" id="sidebar-nav">
+        <button type="button" class="nav-link active" data-tab="dashboard">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+            <polyline points="9 22 9 12 15 12 15 22"></polyline>
+          </svg>
+          <span>Dashboard</span>
+        </button>
+
+        <button type="button" class="nav-link" data-tab="sales">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"></path>
+            <path d="M8 7h8"></path>
+            <path d="M8 11h8"></path>
+            <path d="M8 15h5"></path>
+          </svg>
+          <span>POS / Sales</span>
+        </button>
+
+        <button type="button" class="nav-link" data-tab="products">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+            <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+            <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+            <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
+          </svg>
+          <span>Products</span>
+        </button>
+
+        <button type="button" class="nav-link" data-tab="inventory">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"></path>
+            <path d="m3.3 7 8.7 5 8.7-5"></path>
+            <path d="M12 22V12"></path>
+          </svg>
+          <span>Inventory</span>
+          <span id="nav-lowstock-badge" class="nav-pill-badge hidden">0</span>
+        </button>
+
+        <button type="button" class="nav-link" data-tab="purchase">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="8" cy="21" r="1"></circle>
+            <circle cx="19" cy="21" r="1"></circle>
+            <path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"></path>
+          </svg>
+          <span>Purchase</span>
+        </button>
+
+        <button type="button" class="nav-link" data-tab="staff">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+            <circle cx="9" cy="7" r="4"></circle>
+            <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+          </svg>
+          <span>Staff</span>
+        </button>
+
+        <button type="button" class="nav-link" data-tab="customers">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+            <circle cx="9" cy="7" r="4"></circle>
+            <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+          </svg>
+          <span>Customers</span>
+        </button>
+
+        <button type="button" class="nav-link" data-tab="suppliers">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"></path>
+            <path d="M15 18H9"></path>
+            <path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"></path>
+            <circle cx="17" cy="18" r="2"></circle>
+            <circle cx="7" cy="18" r="2"></circle>
+          </svg>
+          <span>Suppliers</span>
+        </button>
+
+        <button type="button" class="nav-link" data-tab="reports">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 3v18h18"></path>
+            <path d="M18 17V9"></path>
+            <path d="M13 17V5"></path>
+            <path d="M8 17v-3"></path>
+          </svg>
+          <span>Reports</span>
+        </button>
+
+        <button type="button" class="nav-link" data-tab="settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1Z"></path>
+          </svg>
+          <span>Settings</span>
+        </button>
+
+        <button type="button" class="nav-link" data-tab="subscription">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2" y="5" width="20" height="14" rx="2"></rect>
+            <line x1="2" y1="10" x2="22" y2="10"></line>
+          </svg>
+          <span>Subscription</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-powered">Powered By Sarfu Tech</div>
+      </div>
+    </aside>
+
+    <!-- Main Right Workspace -->
+    <div class="erp-main">
+      <!-- Top Header Bar -->
+      <header class="erp-topbar">
+        <div class="topbar-left">
+          <button type="button" id="open-sidebar-btn" class="topbar-icon-btn mobile-only" aria-label="Open menu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <line x1="3" y1="6" x2="21" y2="6"></line>
+              <line x1="3" y1="12" x2="21" y2="12"></line>
+              <line x1="3" y1="18" x2="21" y2="18"></line>
+            </svg>
+          </button>
+
+          <div class="global-search-box">
+            <input type="search" id="global-search-input" placeholder="Search Anything" aria-label="Search bills, products, customers, staff" />
+            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+          </div>
         </div>
 
-        <div class="two-col-grid">
-          <section class="panel">
-            <div class="panel-head">
-              <div>
-                <h2>Pending UPI Verification</h2>
-                <p>Owner audit queue for QR / UPI sales</p>
+        <div class="topbar-right">
+          <div class="topbar-actions-group">
+            <button type="button" id="notif-bell-btn" class="topbar-icon-btn" title="Stock &amp; Business Alerts" aria-label="Alerts">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+              </svg>
+              <span id="notif-dot" class="notif-dot hidden"></span>
+            </button>
+
+            <button type="button" id="quick-sales-btn" class="topbar-icon-btn" title="View POS / Sales" aria-label="POS Sales">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+            </button>
+
+            <button type="button" id="quick-export-btn" class="topbar-icon-btn" title="Export Sales CSV" aria-label="Export CSV">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+                <line x1="12" y1="8" x2="12" y2="16"></line>
+                <line x1="8" y1="12" x2="16" y2="12"></line>
+              </svg>
+            </button>
+
+            <button type="button" id="quick-inventory-btn" class="topbar-icon-btn" title="Inventory Overview" aria-label="Inventory">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"></path>
+                <path d="m3.3 7 8.7 5 8.7-5"></path>
+                <path d="M12 22V12"></path>
+              </svg>
+            </button>
+
+            <button type="button" id="quick-settings-btn" class="topbar-icon-btn" title="Shop Settings" aria-label="Settings">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="3"></circle>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"></path>
+              </svg>
+            </button>
+          </div>
+
+          <div class="shop-selector-wrap">
+            <span class="selector-micro-label">Shop Selector</span>
+            <select id="shop-selector" class="shop-selector-input" aria-label="Select shop">
+              <option value="">Main Branch</option>
+            </select>
+          </div>
+
+          <div class="owner-profile-wrap">
+            <button type="button" id="owner-profile-btn" class="owner-profile-btn" aria-haspopup="true" aria-expanded="false">
+              <div id="owner-avatar" class="owner-avatar">O</div>
+              <div class="owner-profile-meta">
+                <span class="owner-role-label">Owner</span>
+                <span id="owner-name-label" class="owner-name-val">Profile</span>
               </div>
-              <button type="button" class="btn btn-ghost btn-sm" data-goto-tab="upi">Open Full Queue &rarr;</button>
-            </div>
-            <div id="overview-upi-list" class="stack-list"></div>
-          </section>
+              <svg class="chevron-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9"></polyline>
+              </svg>
+            </button>
 
-          <section class="panel">
-            <div class="panel-head">
-              <div>
-                <h2>Inventory Pulse &amp; Low Stock</h2>
-                <p id="overview-stock-summary">0 variants &middot; Stock value &#8377;0</p>
+            <div id="owner-dropdown" class="owner-dropdown hidden">
+              <div class="dropdown-header">
+                <div id="dropdown-owner-name" class="dropdown-name">Shop Owner</div>
+                <div id="dropdown-owner-email" class="dropdown-email"></div>
               </div>
-              <button type="button" class="btn btn-ghost btn-sm" data-goto-tab="inventory">View Stock &rarr;</button>
+              <button type="button" class="dropdown-item" data-jump-tab="settings">Shop Settings</button>
+              <button type="button" class="dropdown-item" data-jump-tab="subscription">Plan &amp; Subscription</button>
+              <div class="dropdown-divider"></div>
+              <button type="button" id="signout-btn" class="dropdown-item dropdown-danger">Sign Out</button>
             </div>
-            <div id="overview-low-stock-list" class="stack-list"></div>
-          </section>
+          </div>
         </div>
+      </header>
 
-        <section class="panel">
-          <div class="panel-head">
-            <div>
-              <h2>Top Staff Sales &amp; Bargain Summary</h2>
-              <p>Live accountability by Seller (Owner &amp; Staff)</p>
-            </div>
-            <button type="button" class="btn btn-ghost btn-sm" data-goto-tab="staff">Manage Staff &rarr;</button>
-          </div>
-          <div class="table-wrap">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Seller</th>
-                  <th>Bills</th>
-                  <th>Units</th>
-                  <th>Total Sales</th>
-                  <th>Bargain Discount</th>
-                  <th>Cash</th>
-                  <th>UPI Verified</th>
-                  <th>UPI Pending</th>
-                </tr>
-              </thead>
-              <tbody id="overview-staff-tbody"></tbody>
-            </table>
-          </div>
-        </section>
-      </section>
+      <!-- Workspace Content Scroll Area -->
+      <main class="erp-content">
 
-      <!-- TAB 2: UPI PAYMENT VERIFICATION AUDIT -->
-      <section id="tab-upi" class="tab-panel">
-        <div class="toolbar">
-          <div class="filter-pills" id="upi-filter-pills">
-            <button type="button" class="filter-pill active" data-upi-filter="PENDING">Pending <span id="upi-count-pending">0</span></button>
-            <button type="button" class="filter-pill" data-upi-filter="VERIFIED">Verified <span id="upi-count-verified">0</span></button>
-            <button type="button" class="filter-pill" data-upi-filter="ALL">All UPI <span id="upi-count-all">0</span></button>
-          </div>
-          <input type="search" id="upi-search-input" class="input search-input" placeholder="Search invoice, staff, customer..." />
-        </div>
-
-        <section class="panel">
-          <div class="panel-head">
-            <div>
-              <h2>UPI Payment Verification Queue</h2>
-              <p>Verify received UPI/QR payments in 1 tap. Changes sync immediately to your SHOPBOARD Android app.</p>
-            </div>
-          </div>
-          <div id="upi-queue-list" class="stack-list"></div>
-        </section>
-      </section>
-
-      <!-- TAB 3: STAFF SALES AUDIT & LIVE ACCESS CONTROL -->
-      <section id="tab-staff" class="tab-panel">
-        <div class="two-col-grid">
-          <section class="panel">
-            <div class="panel-head">
-              <div>
-                <h2>Active &amp; Deactivated Staff</h2>
-                <p>Toggle staff access live. Deactivating immediately blocks their SHOPBOARD Android workspace.</p>
+        <!-- =============================================================== -->
+        <!-- TAB 1: DASHBOARD (Matches Reference ERP Layout in Green Theme)  -->
+        <!-- =============================================================== -->
+        <section id="tab-dashboard" class="tab-panel active">
+          <!-- Row 1: 4 Equal KPI Cards -->
+          <div class="kpi-row">
+            <article class="kpi-card">
+              <div class="kpi-icon-tile">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M6 3h12"></path>
+                  <path d="M6 8h12"></path>
+                  <path d="m6 13 8.5 8"></path>
+                  <path d="M6 13h3"></path>
+                  <path d="M9 13c6.667 0 6.667-10 0-10"></path>
+                </svg>
               </div>
-            </div>
-            <div id="staff-members-list" class="stack-list"></div>
-          </section>
-
-          <section class="panel">
-            <div class="panel-head">
-              <div>
-                <h2>Pending Staff Invitations</h2>
-                <p>Created from your SHOPBOARD Android app &rarr; Staff Management</p>
+              <div class="kpi-body">
+                <div class="kpi-label">Today's Sales</div>
+                <div class="kpi-value-row">
+                  <span id="kpi-today-sales" class="kpi-value">&#8377;0</span>
+                  <span id="kpi-sales-trend" class="kpi-trend up">&uarr;</span>
+                </div>
               </div>
+            </article>
+
+            <article class="kpi-card">
+              <div class="kpi-icon-tile">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"></path>
+                  <path d="M8 7h8"></path>
+                  <path d="M8 11h8"></path>
+                  <path d="M8 15h5"></path>
+                </svg>
+              </div>
+              <div class="kpi-body">
+                <div class="kpi-label">Total Bills</div>
+                <div class="kpi-value-row">
+                  <span id="kpi-total-bills" class="kpi-value">0</span>
+                </div>
+              </div>
+            </article>
+
+            <article class="kpi-card">
+              <div class="kpi-icon-tile">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"></path>
+                  <path d="m3.3 7 8.7 5 8.7-5"></path>
+                  <path d="M12 22V12"></path>
+                </svg>
+              </div>
+              <div class="kpi-body">
+                <div class="kpi-label">Total Stock</div>
+                <div class="kpi-value-row">
+                  <span id="kpi-total-stock" class="kpi-value">0</span>
+                </div>
+              </div>
+            </article>
+
+            <article class="kpi-card">
+              <div class="kpi-icon-tile">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+                  <circle cx="9" cy="7" r="4"></circle>
+                  <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+                  <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                </svg>
+              </div>
+              <div class="kpi-body">
+                <div class="kpi-label">Active Staff</div>
+                <div class="kpi-value-row">
+                  <span id="kpi-active-staff" class="kpi-value">0</span>
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <!-- Row 2: SALES OVERVIEW (Left 2fr) + TOP SELLING PRODUCTS (Right 1fr) -->
+          <div class="middle-grid">
+            <section class="erp-card chart-card">
+              <div class="card-header">
+                <h2 class="card-title-upper">SALES OVERVIEW</h2>
+                <div class="segmented-tabs" id="chart-range-tabs">
+                  <button type="button" class="seg-btn" data-range="TODAY">Today</button>
+                  <button type="button" class="seg-btn active" data-range="7D">7 Days</button>
+                  <button type="button" class="seg-btn" data-range="30D">30 Days</button>
+                </div>
+              </div>
+              <div class="sales-chart-wrap" id="sales-chart-wrap">
+                <!-- Dynamic smooth SVG area spline chart rendered by app.js -->
+              </div>
+            </section>
+
+            <section class="erp-card top-products-card">
+              <div class="card-header">
+                <h2 class="card-title-upper">TOP SELLING PRODUCTS</h2>
+              </div>
+              <div id="top-products-list" class="top-products-list">
+                <div class="empty-mini">Loading top products...</div>
+              </div>
+            </section>
+          </div>
+
+          <!-- Row 3: PAYMENT SUMMARY (Left 1fr) + STACKED INVENTORY OVERVIEW & RECENT TRANSACTIONS (Right 2fr) -->
+          <div class="bottom-grid">
+            <section class="erp-card payment-summary-card">
+              <div class="card-header">
+                <h2 class="card-title-upper">PAYMENT SUMMARY</h2>
+              </div>
+              <div class="donut-layout">
+                <div id="payment-donut-wrap" class="donut-wrap"></div>
+                <div class="donut-legend">
+                  <div class="legend-item">
+                    <span class="legend-dot dot-upi"></span>
+                    <div class="legend-text">
+                      <span class="legend-label">UPI &ndash; <strong id="upi-pct-label">0%</strong></span>
+                      <span id="upi-amt-label" class="legend-sub">&#8377;0</span>
+                    </div>
+                  </div>
+                  <div class="legend-item">
+                    <span class="legend-dot dot-cash"></span>
+                    <div class="legend-text">
+                      <span class="legend-label">Cash &ndash; <strong id="cash-pct-label">0%</strong></span>
+                      <span id="cash-amt-label" class="legend-sub">&#8377;0</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <div class="right-stacked-col">
+              <!-- Inventory Overview Card -->
+              <section class="erp-card inventory-overview-card">
+                <div class="card-header compact">
+                  <h2 class="card-title-upper">INVENTORY OVERVIEW</h2>
+                </div>
+                <div class="inventory-overview-body">
+                  <div class="inv-stat-group">
+                    <div class="inv-stat">
+                      <span class="inv-stat-label">Total Products</span>
+                      <strong id="inv-total-products" class="inv-stat-val">0</strong>
+                    </div>
+                    <div class="inv-stat">
+                      <span class="inv-stat-label">Available Stock</span>
+                      <strong id="inv-available-stock" class="inv-stat-val">0</strong>
+                    </div>
+                  </div>
+
+                  <button type="button" id="inv-alert-box-btn" class="inv-alert-box" title="Inspect Low Stock &amp; Out of Stock items">
+                    <div class="inv-alert-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M12 2 1 21h22L12 2Zm0 4.8L19.53 19H4.47L12 6.8ZM11 10v4h2v-4h-2Zm0 6v2h2v-2h-2Z"/>
+                      </svg>
+                    </div>
+                    <div class="inv-alert-metric">
+                      <span>Low Stock Items</span>
+                      <strong id="inv-low-stock">0</strong>
+                    </div>
+                    <div class="inv-alert-divider"></div>
+                    <div class="inv-alert-metric">
+                      <span>Out of Stock</span>
+                      <strong id="inv-out-stock">0</strong>
+                    </div>
+                  </button>
+                </div>
+              </section>
+
+              <!-- Recent Transactions Card -->
+              <section class="erp-card recent-tx-card">
+                <div class="card-header compact">
+                  <h2 class="card-title-upper">RECENT TRANSACTIONS</h2>
+                  <button type="button" class="link-btn" data-jump-tab="sales">View All &rarr;</button>
+                </div>
+                <div class="table-scroll">
+                  <table class="erp-table">
+                    <thead>
+                      <tr>
+                        <th>Date</th>
+                        <th>Bill Number</th>
+                        <th>Staff Name</th>
+                        <th>Payment Method</th>
+                        <th>Amount</th>
+                        <th>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody id="recent-transactions-body">
+                      <tr><td colspan="6" class="empty-cell">Loading live transactions...</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </section>
             </div>
-            <div id="staff-invites-list" class="stack-list"></div>
+          </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- TAB 2: POS / SALES                                              -->
+        <!-- =============================================================== -->
+        <section id="tab-sales" class="tab-panel">
+          <div class="section-header-bar">
+            <div>
+              <h1 class="page-heading">POS &amp; Sales History</h1>
+              <p class="page-sub">Live bills across Owner and Staff counters with instant UPI/Cash breakdown.</p>
+            </div>
+            <div class="toolbar-controls">
+              <select id="sales-payment-filter" class="erp-select" aria-label="Filter by payment method">
+                <option value="ALL">All Payments</option>
+                <option value="QR">UPI Only</option>
+                <option value="CASH">Cash Only</option>
+                <option value="REFUNDED">Refunded</option>
+              </select>
+              <button type="button" id="export-sales-csv-btn" class="btn-green">Export CSV</button>
+            </div>
+          </div>
+
+          <div class="mini-kpi-row" id="sales-summary-strip"></div>
+
+          <section class="erp-card">
+            <div class="table-scroll">
+              <table class="erp-table">
+                <thead>
+                  <tr>
+                    <th>Date &amp; Time</th>
+                    <th>Bill Number</th>
+                    <th>Customer</th>
+                    <th>Staff Name</th>
+                    <th>Items</th>
+                    <th>Payment</th>
+                    <th>Bargain Disc.</th>
+                    <th>Amount</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="all-sales-body"></tbody>
+              </table>
+            </div>
           </section>
-        </div>
+        </section>
 
-        <section class="panel">
-          <div class="panel-head">
+        <!-- =============================================================== -->
+        <!-- TAB 3: PRODUCTS                                                 -->
+        <!-- =============================================================== -->
+        <section id="tab-products" class="tab-panel">
+          <div class="section-header-bar">
             <div>
-              <h2>Staff Sales &amp; Bargain Discount Audit</h2>
-              <p>Complete breakdown for the selected date range</p>
+              <h1 class="page-heading">Product Catalog</h1>
+              <p class="page-sub">All active products synced live from your My Merchant mobile app.</p>
+            </div>
+            <div class="toolbar-controls">
+              <select id="products-category-filter" class="erp-select" aria-label="Filter by category">
+                <option value="ALL">All Categories</option>
+              </select>
             </div>
           </div>
-          <div class="table-wrap">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Seller</th>
-                  <th>Role</th>
-                  <th>Bills</th>
-                  <th>Units</th>
-                  <th>Total Sales</th>
-                  <th>Bargain Discount</th>
-                  <th>Cash</th>
-                  <th>UPI Verified</th>
-                  <th>UPI Pending</th>
-                </tr>
-              </thead>
-              <tbody id="full-staff-tbody"></tbody>
-            </table>
-          </div>
-        </section>
-      </section>
 
-      <!-- TAB 4: SALES LEDGER -->
-      <section id="tab-sales" class="tab-panel">
-        <div class="toolbar">
-          <div class="filter-pills" id="sales-filter-pills">
-            <button type="button" class="filter-pill active" data-sales-filter="ALL">All Sales</button>
-            <button type="button" class="filter-pill" data-sales-filter="CASH">Cash</button>
-            <button type="button" class="filter-pill" data-sales-filter="QR">UPI / QR</button>
-            <button type="button" class="filter-pill" data-sales-filter="STAFF">Staff Bills</button>
-          </div>
-          <input type="search" id="sales-search-input" class="input search-input" placeholder="Search invoice, customer, staff..." />
-        </div>
-
-        <section class="panel">
-          <div class="table-wrap">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Invoice &amp; Time</th>
-                  <th>Customer</th>
-                  <th>Sold By</th>
-                  <th>Discount</th>
-                  <th>Total</th>
-                  <th>Payment</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody id="sales-tbody"></tbody>
-            </table>
-          </div>
-        </section>
-      </section>
-
-      <!-- TAB 5: INVENTORY & EXPENSES -->
-      <section id="tab-inventory" class="tab-panel">
-        <div class="kpi-grid kpi-grid-3">
-          <article class="kpi-card kpi-purple">
-            <div class="kpi-label">Total Stock Units</div>
-            <div class="kpi-value mono" id="inv-total-units">0</div>
-            <div class="kpi-sub" id="inv-variant-count">0 active variants</div>
-          </article>
-          <article class="kpi-card kpi-emerald">
-            <div class="kpi-label">Stock Cost Valuation</div>
-            <div class="kpi-value mono" id="inv-cost-val">&#8377;0</div>
-            <div class="kpi-sub" id="inv-retail-val">Retail Value: &#8377;0</div>
-          </article>
-          <article class="kpi-card kpi-rose">
-            <div class="kpi-label">Low / Out of Stock</div>
-            <div class="kpi-value mono" id="inv-low-count">0</div>
-            <div class="kpi-sub" id="inv-expense-total">Period Expenses: &#8377;0</div>
-          </article>
-        </div>
-
-        <section class="panel">
-          <div class="panel-head">
-            <div>
-              <h2>Live Inventory Stock</h2>
-              <p>Real-time stock quantities synced from every sale</p>
+          <section class="erp-card">
+            <div class="table-scroll">
+              <table class="erp-table">
+                <thead>
+                  <tr>
+                    <th>Product</th>
+                    <th>Category</th>
+                    <th>Brand / Fabric</th>
+                    <th>Variants</th>
+                    <th>Total Stock</th>
+                    <th>Price Range</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="products-table-body"></tbody>
+              </table>
             </div>
-            <input type="search" id="inv-search-input" class="input search-input" placeholder="Search garment, SKU, colour, size..." />
-          </div>
-          <div class="table-wrap">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Garment &amp; Variant</th>
-                  <th>SKU / Barcode</th>
-                  <th>Qty</th>
-                  <th>Cost</th>
-                  <th>Selling Price</th>
-                  <th>Stock Value</th>
-                </tr>
-              </thead>
-              <tbody id="inventory-tbody"></tbody>
-            </table>
-          </div>
+          </section>
         </section>
 
-        <section class="panel">
-          <div class="panel-head">
+        <!-- =============================================================== -->
+        <!-- TAB 4: INVENTORY                                                -->
+        <!-- =============================================================== -->
+        <section id="tab-inventory" class="tab-panel">
+          <div class="section-header-bar">
             <div>
-              <h2>Shop Expenses</h2>
-              <p>Recorded operating expenses in the selected date range</p>
+              <h1 class="page-heading">Inventory &amp; Stock Alerts</h1>
+              <p class="page-sub">Variant-level barcode stock monitoring, restock thresholds, and stock valuation.</p>
+            </div>
+            <div class="pill-filter-group" id="inventory-filter-pills">
+              <button type="button" class="pill-filter active" data-inv-filter="ALL">All</button>
+              <button type="button" class="pill-filter" data-inv-filter="OUT">Out of Stock</button>
+              <button type="button" class="pill-filter" data-inv-filter="LOW">Low Stock</button>
+              <button type="button" class="pill-filter" data-inv-filter="HEALTHY">In Stock</button>
             </div>
           </div>
-          <div id="expenses-list" class="stack-list"></div>
-        </section>
-      </section>
-    </main>
 
-    <footer class="dash-footer">
-      <strong>SHOPBOARD</strong> &middot; Control Center of Your Business &middot; Powered By Sarfu Tech
-    </footer>
+          <div class="mini-kpi-row" id="inventory-summary-strip"></div>
+
+          <section class="erp-card">
+            <div class="table-scroll">
+              <table class="erp-table">
+                <thead>
+                  <tr>
+                    <th>Product &amp; Variant</th>
+                    <th>Barcode / SKU</th>
+                    <th>Purchase Rate</th>
+                    <th>Selling Price</th>
+                    <th>Stock Qty</th>
+                    <th>Stock Value</th>
+                    <th>Health</th>
+                  </tr>
+                </thead>
+                <tbody id="inventory-table-body"></tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- TAB 5: PURCHASE                                                 -->
+        <!-- =============================================================== -->
+        <section id="tab-purchase" class="tab-panel">
+          <div class="section-header-bar">
+            <div>
+              <h1 class="page-heading">Purchase History</h1>
+              <p class="page-sub">Supplier restock bills, cost rates, and quantity intake records.</p>
+            </div>
+          </div>
+
+          <div class="mini-kpi-row" id="purchase-summary-strip"></div>
+
+          <section class="erp-card">
+            <div class="table-scroll">
+              <table class="erp-table">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Invoice #</th>
+                    <th>Supplier</th>
+                    <th>Product / Variant</th>
+                    <th>Qty Added</th>
+                    <th>Cost / Unit</th>
+                    <th>Total Cost</th>
+                  </tr>
+                </thead>
+                <tbody id="purchase-table-body"></tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- TAB 6: STAFF MANAGEMENT                                         -->
+        <!-- =============================================================== -->
+        <section id="tab-staff" class="tab-panel">
+          <div class="section-header-bar">
+            <div>
+              <h1 class="page-heading">Staff Management &amp; Performance</h1>
+              <p class="page-sub">Track every staff member's profile photo, total revenue, Cash/UPI split, and counter access.</p>
+            </div>
+          </div>
+
+          <div class="mini-kpi-row" id="staff-summary-strip"></div>
+
+          <div id="staff-cards-grid" class="staff-cards-grid"></div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- TAB 7: CUSTOMERS                                                -->
+        <!-- =============================================================== -->
+        <section id="tab-customers" class="tab-panel">
+          <div class="section-header-bar">
+            <div>
+              <h1 class="page-heading">Customer Directory</h1>
+              <p class="page-sub">Repeat buyers, contact details, and lifetime purchase totals.</p>
+            </div>
+          </div>
+
+          <section class="erp-card">
+            <div class="table-scroll">
+              <table class="erp-table">
+                <thead>
+                  <tr>
+                    <th>Customer Name</th>
+                    <th>Mobile Number</th>
+                    <th>Total Bills</th>
+                    <th>Total Spend</th>
+                    <th>Last Purchase</th>
+                  </tr>
+                </thead>
+                <tbody id="customers-table-body"></tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- TAB 8: SUPPLIERS                                                -->
+        <!-- =============================================================== -->
+        <section id="tab-suppliers" class="tab-panel">
+          <div class="section-header-bar">
+            <div>
+              <h1 class="page-heading">Suppliers &amp; Vendors</h1>
+              <p class="page-sub">Registered wholesale suppliers and purchase volume summary.</p>
+            </div>
+          </div>
+
+          <section class="erp-card">
+            <div class="table-scroll">
+              <table class="erp-table">
+                <thead>
+                  <tr>
+                    <th>Supplier Name</th>
+                    <th>Mobile</th>
+                    <th>City</th>
+                    <th>GSTIN</th>
+                    <th>Orders</th>
+                    <th>Total Purchased</th>
+                  </tr>
+                </thead>
+                <tbody id="suppliers-table-body"></tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- TAB 9: REPORTS                                                  -->
+        <!-- =============================================================== -->
+        <section id="tab-reports" class="tab-panel">
+          <div class="section-header-bar">
+            <div>
+              <h1 class="page-heading">Business Reports &amp; Profit Analytics</h1>
+              <p class="page-sub">Comprehensive revenue, Cash vs UPI, discounts, expenses, and estimated net profit.</p>
+            </div>
+            <div class="toolbar-controls">
+              <div class="pill-filter-group" id="reports-range-pills">
+                <button type="button" class="pill-filter" data-rep-range="TODAY">Today</button>
+                <button type="button" class="pill-filter active" data-rep-range="7D">7 Days</button>
+                <button type="button" class="pill-filter" data-rep-range="30D">30 Days</button>
+                <button type="button" class="pill-filter" data-rep-range="ALL">All Time</button>
+              </div>
+              <button type="button" id="reports-export-btn" class="btn-green">Download CSV</button>
+            </div>
+          </div>
+
+          <div class="mini-kpi-row" id="reports-kpi-grid"></div>
+
+          <div class="two-col-grid">
+            <section class="erp-card">
+              <div class="card-header compact">
+                <h2 class="card-title-upper">STAFF REVENUE LEADERBOARD</h2>
+              </div>
+              <div class="table-scroll">
+                <table class="erp-table">
+                  <thead>
+                    <tr>
+                      <th>Staff Member</th>
+                      <th>Bills</th>
+                      <th>Cash</th>
+                      <th>UPI</th>
+                      <th>Total Sales</th>
+                    </tr>
+                  </thead>
+                  <tbody id="reports-staff-body"></tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="erp-card">
+              <div class="card-header compact">
+                <h2 class="card-title-upper">EXPENSES SUMMARY</h2>
+              </div>
+              <div class="table-scroll">
+                <table class="erp-table">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Category</th>
+                      <th>Title</th>
+                      <th>Method</th>
+                      <th>Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody id="reports-expenses-body"></tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- TAB 10: SETTINGS                                                -->
+        <!-- =============================================================== -->
+        <section id="tab-settings" class="tab-panel">
+          <div class="section-header-bar">
+            <div>
+              <h1 class="page-heading">Shop Settings &amp; Profile</h1>
+              <p class="page-sub">Live shop profile synced with your My Merchant Android app.</p>
+            </div>
+          </div>
+          <div id="settings-content-grid" class="two-col-grid"></div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- TAB 11: SUBSCRIPTION                                            -->
+        <!-- =============================================================== -->
+        <section id="tab-subscription" class="tab-panel">
+          <div class="section-header-bar">
+            <div>
+              <h1 class="page-heading">My Merchant Subscription</h1>
+              <p class="page-sub">Live plan validity, trial status, and renewal request history.</p>
+            </div>
+          </div>
+          <div id="subscription-content-wrap" class="subscription-layout"></div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- DETAIL MODAL (Invoice / Staff Detailed Profile / Stock Alerts)        -->
+  <!-- ===================================================================== -->
+  <div id="detail-modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="detail-modal-title">Details</h3>
+        <button type="button" id="detail-modal-close" class="modal-close-btn" aria-label="Close">&times;</button>
+      </div>
+      <div id="detail-modal-body" class="modal-body"></div>
+    </div>
   </div>
 
   <script type="module" src="./app.js"></script>

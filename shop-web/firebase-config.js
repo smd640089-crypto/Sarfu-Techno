@@ -1,6 +1,7 @@
 /**
- * SHOPBOARD Owner Web Dashboard — Firebase Web Configuration
- * Live-synced directly to the SHOPBOARD Cloud Firestore database.
+ * My Merchant Owner Web Dashboard — Firebase Web Configuration
+ * Powered By Sarfu Tech
+ * Live-synced directly to the My Merchant Cloud Firestore database.
  * Strictly Owner-only: Staff accounts are blocked from accessing web analytics.
  */
 export const FIREBASE_CONFIG = {
@@ -13,3 +14,5 @@ export const FIREBASE_CONFIG = {
 
 export const FIRESTORE_DATABASE_ID =
   "ai-studio-android-vastraos-68e6eb3f-251f-4e69-99b1-158305af5e1e";
+
+export const APP_CONFIG_DOC_ID = "vastraos_billing";

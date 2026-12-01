@@ -1,143 +1,80 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
+/**
+ * My Merchant Owner Web Dashboard — Live Cloud Firestore ERP Engine
+ * Powered By Sarfu Tech
+ *
+ * Strictly Owner-only analytics & management portal backed by real-time
+ * Firestore listeners on the named My Merchant database.
+ */
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
 import {
   getAuth,
   GoogleAuthProvider,
-  onAuthStateChanged,
   signInWithPopup,
   signInWithRedirect,
   getRedirectResult,
   signOut,
-} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
+  onAuthStateChanged,
+} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 import {
-  getFirestore,
+  initializeFirestore,
   collection,
   doc,
-  getDoc,
-  getDocs,
   query,
   where,
+  getDocs,
+  getDoc,
   onSnapshot,
   updateDoc,
-  serverTimestamp,
-} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
-import { FIREBASE_CONFIG, FIRESTORE_DATABASE_ID } from "./firebase-config.js";
+} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
-const DAY_MS = 86_400_000;
+import {
+  FIREBASE_CONFIG,
+  FIRESTORE_DATABASE_ID,
+  APP_CONFIG_DOC_ID,
+} from "./firebase-config.js";
 
-const firebaseApp = initializeApp(FIREBASE_CONFIG);
-const auth = getAuth(firebaseApp);
-const db = getFirestore(firebaseApp, FIRESTORE_DATABASE_ID);
+const app = initializeApp(FIREBASE_CONFIG);
+const auth = getAuth(app);
+const db = initializeFirestore(app, {}, FIRESTORE_DATABASE_ID);
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" });
 
-const urlParams = new URLSearchParams(window.location.search);
-const requestedShopId = (urlParams.get("shop") || "").trim();
-
+// ============================================================================
+// APPLICATION STATE
+// ============================================================================
 const state = {
   user: null,
   ownedShops: [],
   activeShop: null,
+  appConfig: null,
   subscription: null,
+  subscriptionRequests: [],
   sales: [],
+  saleItems: [],
+  products: [],
   variants: [],
+  purchases: [],
+  customers: [],
+  suppliers: [],
   expenses: [],
   staffMembers: [],
-  staffInvites: [],
-  activeTab: "overview",
-  range: "TODAY",
-  upiFilter: "PENDING",
-  upiSearch: "",
-  salesFilter: "ALL",
-  salesSearch: "",
-  invSearch: "",
-  unsubscribers: [],
+  activeTab: "dashboard",
+  chartRange: "7D",
+  reportsRange: "7D",
+  inventoryFilter: "ALL",
+  salesPaymentFilter: "ALL",
+  productsCategoryFilter: "ALL",
+  searchQuery: "",
+  unsubs: [],
 };
 
+// ============================================================================
+// HELPERS
+// ============================================================================
 const $ = (id) => document.getElementById(id);
 
-const els = {
-  toastContainer: $("toast-container"),
-  authView: $("auth-view"),
-  dashboardShell: $("dashboard-shell"),
-  requestedShopPill: $("requested-shop-pill"),
-  authError: $("auth-error"),
-  authDomainHelp: $("auth-domain-help"),
-  authHostname: $("auth-hostname"),
-  ownerSigninBtn: $("owner-signin-btn"),
-  ownerSigninLabel: $("owner-signin-label"),
-
-  shopNameHeading: $("shop-name-heading"),
-  shopMetaLine: $("shop-meta-line"),
-  shopSwitcher: $("shop-switcher"),
-  subStatusPill: $("sub-status-pill"),
-  rangePills: $("range-pills"),
-  copyLinkBtn: $("copy-link-btn"),
-  signoutBtn: $("signout-btn"),
-  mainTabs: $("main-tabs"),
-  upiPendingBadge: $("upi-pending-badge"),
-
-  kpiRevenue: $("kpi-revenue"),
-  kpiBills: $("kpi-bills"),
-  kpiNetProfit: $("kpi-net-profit"),
-  kpiGrossProfit: $("kpi-gross-profit"),
-  kpiCash: $("kpi-cash"),
-  kpiDiscounts: $("kpi-discounts"),
-  kpiUpiVerified: $("kpi-upi-verified"),
-  kpiUpiPending: $("kpi-upi-pending"),
-  overviewUpiList: $("overview-upi-list"),
-  overviewStockSummary: $("overview-stock-summary"),
-  overviewLowStockList: $("overview-low-stock-list"),
-  overviewStaffTbody: $("overview-staff-tbody"),
-
-  upiFilterPills: $("upi-filter-pills"),
-  upiCountPending: $("upi-count-pending"),
-  upiCountVerified: $("upi-count-verified"),
-  upiCountAll: $("upi-count-all"),
-  upiSearchInput: $("upi-search-input"),
-  upiQueueList: $("upi-queue-list"),
-
-  staffMembersList: $("staff-members-list"),
-  staffInvitesList: $("staff-invites-list"),
-  fullStaffTbody: $("full-staff-tbody"),
-
-  salesFilterPills: $("sales-filter-pills"),
-  salesSearchInput: $("sales-search-input"),
-  salesTbody: $("sales-tbody"),
-
-  invTotalUnits: $("inv-total-units"),
-  invVariantCount: $("inv-variant-count"),
-  invCostVal: $("inv-cost-val"),
-  invRetailVal: $("inv-retail-val"),
-  invLowCount: $("inv-low-count"),
-  invExpenseTotal: $("inv-expense-total"),
-  invSearchInput: $("inv-search-input"),
-  inventoryTbody: $("inventory-tbody"),
-  expensesList: $("expenses-list"),
-};
-
-if (requestedShopId && els.requestedShopPill) {
-  els.requestedShopPill.textContent = `Connecting to Shop ID: ${requestedShopId}`;
-  els.requestedShopPill.classList.remove("hidden");
-}
-
-// ============================================================================
-// Utilities
-// ============================================================================
-
-function showToast(msg, type = "success") {
-  const el = document.createElement("div");
-  el.className = `toast toast-${type}`;
-  el.textContent = msg;
-  els.toastContainer.appendChild(el);
-  setTimeout(() => {
-    el.style.opacity = "0";
-    el.style.transform = "translateY(-8px)";
-    setTimeout(() => el.remove(), 220);
-  }, type === "error" ? 4200 : 2600);
-}
-
-function esc(val) {
-  return String(val ?? "")
+function escapeHtml(str) {
+  return String(str ?? "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
@@ -145,1012 +82,1654 @@ function esc(val) {
     .replace(/'/g, "&#39;");
 }
 
+function formatInr(amount) {
+  const num = Number(amount) || 0;
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 0,
+  }).format(Math.round(num));
+}
+
+function formatNumber(n) {
+  return new Intl.NumberFormat("en-IN").format(Number(n) || 0);
+}
+
 function toMillis(ts) {
   if (!ts) return 0;
   if (typeof ts === "number") return ts;
   if (typeof ts.toMillis === "function") return ts.toMillis();
-  if (ts.seconds) return ts.seconds * 1000;
+  if (typeof ts.seconds === "number") return ts.seconds * 1000;
   return 0;
-}
-
-function formatInr(val) {
-  const num = Number(val) || 0;
-  const rounded = Math.round(num);
-  return `₹${rounded.toLocaleString("en-IN")}`;
-}
-
-function formatDateTime(ms) {
-  if (!ms) return "—";
-  try {
-    return new Date(ms).toLocaleString("en-IN", {
-      day: "2-digit",
-      month: "short",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  } catch {
-    return "—";
-  }
 }
 
 function formatDateShort(ms) {
   if (!ms) return "—";
+  return new Date(ms).toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function formatDateTime(ms) {
+  if (!ms) return "—";
+  return new Date(ms).toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function startOfTodayMillis() {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+function startOfMonthMillis() {
+  const d = new Date();
+  d.setDate(1);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+function isRangeMatch(ms, range) {
+  if (!ms) return false;
+  if (range === "ALL") return true;
+  const now = Date.now();
+  if (range === "TODAY") return ms >= startOfTodayMillis();
+  if (range === "7D") return ms >= now - 7 * 86400000;
+  if (range === "30D") return ms >= now - 30 * 86400000;
+  return true;
+}
+
+function base64ToImgSrc(b64) {
+  if (!b64 || typeof b64 !== "string") return "";
+  const trimmed = b64.trim();
+  if (!trimmed) return "";
+  if (trimmed.startsWith("data:") || trimmed.startsWith("http")) return trimmed;
+  return `data:image/jpeg;base64,${trimmed}`;
+}
+
+function initialsOf(name) {
+  const parts = String(name || "M").trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "M";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function showToast(msg, isError = false) {
+  const box = $("toast-container");
+  if (!box) return;
+  const el = document.createElement("div");
+  el.className = `toast ${isError ? "toast-error" : ""}`;
+  el.textContent = msg;
+  box.appendChild(el);
+  setTimeout(() => el.remove(), 3200);
+}
+
+function getRequestedShopIdFromUrl() {
   try {
-    return new Date(ms).toLocaleDateString("en-IN", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    });
+    const params = new URLSearchParams(window.location.search);
+    return (params.get("shop") || "").trim();
   } catch {
-    return "—";
+    return "";
   }
 }
 
-function isUpiVerified(sale) {
-  return sale.paymentMethod === "QR" && sale.paymentConfirmationStatus === "VERIFIED";
+function clearSubscriptions() {
+  state.unsubs.forEach((fn) => {
+    try { fn(); } catch {}
+  });
+  state.unsubs = [];
 }
 
-function isUpiPending(sale) {
-  return sale.paymentMethod === "QR" && sale.paymentConfirmationStatus !== "VERIFIED";
+// ============================================================================
+// AUTHENTICATION FLOW
+// ============================================================================
+function showScreen(mode) {
+  $("auth-screen").classList.toggle("hidden", mode !== "auth");
+  $("blocked-screen").classList.toggle("hidden", mode !== "blocked");
+  $("dashboard-shell").classList.toggle("hidden", mode !== "dashboard");
 }
 
-function getRangeStartMillis(range) {
-  const now = new Date();
-  if (range === "TODAY") {
-    return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+function showAuthError(message, code = "") {
+  const errBox = $("auth-error-box");
+  errBox.textContent = message;
+  errBox.classList.remove("hidden");
+  if (code === "auth/unauthorized-domain") {
+    $("auth-hostname-code").textContent = window.location.hostname || window.location.host;
+    $("unauthorized-domain-box").classList.remove("hidden");
   }
-  if (range === "7D") return Date.now() - 7 * DAY_MS;
-  if (range === "28D") return Date.now() - 28 * DAY_MS;
-  return 0;
 }
 
-function getFilteredSales() {
-  const startMs = getRangeStartMillis(state.range);
-  return state.sales.filter((s) => {
-    const t = toMillis(s.createdAt);
-    return startMs === 0 || t >= startMs;
-  });
-}
-
-function getFilteredExpenses() {
-  const startMs = getRangeStartMillis(state.range);
-  return state.expenses.filter((e) => {
-    const t = Number(e.expenseDateMillis || 0) || toMillis(e.createdAt);
-    return startMs === 0 || t >= startMs;
-  });
-}
-
-// ============================================================================
-// Theme & Navigation
-// ============================================================================
-
-document.querySelectorAll(".theme-toggle-btn").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    const cur = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
-    const next = cur === "dark" ? "light" : "dark";
-    document.documentElement.setAttribute("data-theme", next);
-    try {
-      localStorage.setItem("shopboard_web_theme", next);
-    } catch {}
-  });
-});
-
-function switchTab(tab) {
-  state.activeTab = tab;
-  document.querySelectorAll(".tab-btn").forEach((b) => {
-    b.classList.toggle("active", b.dataset.tab === tab);
-  });
-  document.querySelectorAll(".tab-panel").forEach((p) => {
-    p.classList.toggle("active", p.id === `tab-${tab}`);
-  });
-}
-
-els.mainTabs.querySelectorAll("[data-tab]").forEach((btn) => {
-  btn.addEventListener("click", () => switchTab(btn.dataset.tab));
-});
-
-document.querySelectorAll("[data-goto-tab]").forEach((btn) => {
-  btn.addEventListener("click", () => switchTab(btn.dataset.gotoTab));
-});
-
-els.rangePills.querySelectorAll("[data-range]").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    state.range = btn.dataset.range;
-    els.rangePills.querySelectorAll("[data-range]").forEach((b) => {
-      b.classList.toggle("active", b.dataset.range === state.range);
-    });
-    renderAll();
-  });
-});
-
-els.upiFilterPills.querySelectorAll("[data-upi-filter]").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    state.upiFilter = btn.dataset.upiFilter;
-    els.upiFilterPills.querySelectorAll("[data-upi-filter]").forEach((b) => {
-      b.classList.toggle("active", b.dataset.upiFilter === state.upiFilter);
-    });
-    renderUpiAudit();
-  });
-});
-
-els.upiSearchInput.addEventListener("input", (e) => {
-  state.upiSearch = e.target.value.trim().toLowerCase();
-  renderUpiAudit();
-});
-
-els.salesFilterPills.querySelectorAll("[data-sales-filter]").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    state.salesFilter = btn.dataset.salesFilter;
-    els.salesFilterPills.querySelectorAll("[data-sales-filter]").forEach((b) => {
-      b.classList.toggle("active", b.dataset.salesFilter === state.salesFilter);
-    });
-    renderSalesLedger();
-  });
-});
-
-els.salesSearchInput.addEventListener("input", (e) => {
-  state.salesSearch = e.target.value.trim().toLowerCase();
-  renderSalesLedger();
-});
-
-els.invSearchInput.addEventListener("input", (e) => {
-  state.invSearch = e.target.value.trim().toLowerCase();
-  renderInventoryAndExpenses();
-});
-
-els.copyLinkBtn.addEventListener("click", async () => {
-  if (!state.activeShop) return;
-  const shopId = state.activeShop.shopId || state.activeShop.id;
-  const link = `${window.location.origin}${window.location.pathname}?shop=${encodeURIComponent(shopId)}`;
-  try {
-    await navigator.clipboard.writeText(link);
-    showToast("Shop Web Dashboard link copied!");
-  } catch {
-    showToast("Copy URL from browser address bar.", "info");
-  }
-});
-
-// ============================================================================
-// Authentication (Strict Owner Verification)
-// ============================================================================
-
-function showAuthError(msg) {
-  els.authError.textContent = msg;
-  els.authError.classList.remove("hidden");
-}
-
-function clearAuthErrors() {
-  els.authError.classList.add("hidden");
-  els.authDomainHelp.classList.add("hidden");
-}
-
-els.ownerSigninBtn.addEventListener("click", async () => {
-  clearAuthErrors();
-  els.ownerSigninBtn.disabled = true;
-  els.ownerSigninLabel.textContent = "Signing in...";
+async function handleOwnerSignIn() {
+  const btn = $("owner-google-signin-btn");
+  const lbl = $("owner-signin-label");
+  $("auth-error-box").classList.add("hidden");
+  $("unauthorized-domain-box").classList.add("hidden");
+  btn.disabled = true;
+  lbl.textContent = "Signing in...";
   try {
     await signInWithPopup(auth, googleProvider);
   } catch (err) {
-    const code = err?.code || "";
-    if (code === "auth/unauthorized-domain") {
-      els.authHostname.textContent = window.location.hostname || "this-domain";
-      els.authDomainHelp.classList.remove("hidden");
-    } else if (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment") {
+    if (err?.code === "auth/popup-blocked" || err?.code === "auth/operation-not-supported-in-this-environment") {
       try {
         await signInWithRedirect(auth, googleProvider);
         return;
-      } catch (rErr) {
-        showAuthError(rErr?.message || "Google Sign-In redirect failed.");
+      } catch (redirErr) {
+        showAuthError(redirErr?.message || "Sign-in failed.", redirErr?.code);
       }
-    } else if (code !== "auth/popup-closed-by-user" && code !== "auth/cancelled-popup-request") {
-      showAuthError(err?.message || "Google Sign-In failed. Please try again.");
+    } else if (err?.code !== "auth/popup-closed-by-user") {
+      showAuthError(err?.message || "Could not sign in with Google.", err?.code);
     }
-  } finally {
-    els.ownerSigninBtn.disabled = false;
-    els.ownerSigninLabel.textContent = "Owner Sign in with Google";
+    btn.disabled = false;
+    lbl.textContent = "Shop Owner Login";
   }
-});
+}
 
-els.signoutBtn.addEventListener("click", async () => {
-  stopListeners();
+async function handleSignOut() {
+  clearSubscriptions();
+  state.ownedShops = [];
+  state.activeShop = null;
   await signOut(auth);
-  showToast("Signed out safely.", "info");
-});
+  showScreen("auth");
+}
 
+// Handle redirect sign-in results gracefully
 getRedirectResult(auth).catch((err) => {
-  if (err?.code === "auth/unauthorized-domain") {
-    els.authHostname.textContent = window.location.hostname || "this-domain";
-    els.authDomainHelp.classList.remove("hidden");
-  } else if (err?.message) {
-    showAuthError(err.message);
-  }
+  if (err && err.code) showAuthError(err.message || "Redirect sign-in failed.", err.code);
 });
 
 onAuthStateChanged(auth, async (user) => {
-  stopListeners();
+  state.user = user;
+  const btn = $("owner-google-signin-btn");
+  const lbl = $("owner-signin-label");
+  if (btn) btn.disabled = false;
+  if (lbl) lbl.textContent = "Shop Owner Login";
+
   if (!user) {
-    state.user = null;
-    state.ownedShops = [];
-    state.activeShop = null;
-    els.authView.classList.remove("hidden");
-    els.dashboardShell.classList.add("hidden");
+    clearSubscriptions();
+    showScreen("auth");
     return;
   }
 
-  state.user = user;
-  clearAuthErrors();
-
   try {
-    // Strictly load shops where signed-in user is a member AND verified ownerUid == user.uid
-    const owned = [];
-    const snap = await getDocs(
-      query(collection(db, "shops"), where("memberUids", "array-contains", user.uid))
-    );
-    snap.docs.forEach((d) => {
-      const data = { id: d.id, ...d.data() };
-      if (data.ownerUid === user.uid) {
-        owned.push(data);
-      }
-    });
+    // Strictly load shops where signed-in user is the Shop Owner (ownerUid == uid)
+    const ownedQuery = query(collection(db, "shops"), where("ownerUid", "==", user.uid));
+    const snap = await getDocs(ownedQuery);
+    const shops = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 
-    // If URL specified ?shop=<id>, verify it directly if not in list
-    if (requestedShopId && !owned.some((s) => (s.shopId || s.id) === requestedShopId)) {
-      try {
-        const directSnap = await getDoc(doc(db, "shops", requestedShopId));
-        if (directSnap.exists()) {
-          const data = { id: directSnap.id, ...directSnap.data() };
-          if (data.ownerUid === user.uid) {
-            owned.unshift(data);
-          }
-        }
-      } catch {}
-    }
-
-    if (owned.length === 0) {
-      await signOut(auth);
-      els.authView.classList.remove("hidden");
-      els.dashboardShell.classList.add("hidden");
-      showAuthError(
-        "Owner access only. No SHOPBOARD store is owned by this Google account. Staff members can only use the SHOPBOARD Android app."
-      );
+    if (shops.length === 0) {
+      $("blocked-title").textContent = "Shop Owner Account Required";
+      $("blocked-message").textContent =
+        "No My Merchant shop is owned by " +
+        (user.email || "this account") +
+        ". Staff accounts cannot access the Owner Web Dashboard. Please sign in with your Shop Owner Google account.";
+      showScreen("blocked");
       return;
     }
 
-    state.ownedShops = owned;
-    const preferred =
-      owned.find((s) => (s.shopId || s.id) === requestedShopId) || owned[0];
-
-    els.authView.classList.add("hidden");
-    els.dashboardShell.classList.remove("hidden");
-    populateShopSwitcher();
-    selectShop(preferred);
+    state.ownedShops = shops;
+    const urlShopId = getRequestedShopIdFromUrl();
+    const matched = shops.find((s) => (s.shopId || s.id) === urlShopId) || shops[0];
+    populateHeaderProfile(user);
+    populateShopSelector(shops, matched.shopId || matched.id);
+    showScreen("dashboard");
+    attachShopListeners(matched);
   } catch (err) {
-    console.error("Owner shop load error:", err);
-    showAuthError(
-      err?.message || "Could not verify shop ownership. Please try signing in again."
-    );
+    console.error("Failed to load owned shops:", err);
+    $("blocked-title").textContent = "Could Not Load Shop Data";
+    $("blocked-message").textContent = err?.message || "Permission denied or network error.";
+    showScreen("blocked");
   }
 });
 
-function populateShopSwitcher() {
-  if (state.ownedShops.length <= 1) {
-    els.shopSwitcher.classList.add("hidden");
-    return;
+function populateHeaderProfile(user) {
+  const displayName = user.displayName || (user.email ? user.email.split("@")[0] : "Owner");
+  $("owner-name-label").textContent = displayName;
+  $("dropdown-owner-name").textContent = displayName;
+  $("dropdown-owner-email").textContent = user.email || "";
+
+  const avatarEl = $("owner-avatar");
+  if (user.photoURL) {
+    avatarEl.innerHTML = `<img src="${escapeHtml(user.photoURL)}" alt="${escapeHtml(displayName)}" referrerpolicy="no-referrer" />`;
+  } else {
+    avatarEl.textContent = initialsOf(displayName);
   }
-  els.shopSwitcher.innerHTML = state.ownedShops
-    .map((s) => {
-      const id = s.shopId || s.id;
-      return `<option value="${esc(id)}">${esc(s.shopName || id)}</option>`;
-    })
-    .join("");
-  els.shopSwitcher.classList.remove("hidden");
 }
 
-els.shopSwitcher.addEventListener("change", () => {
-  const chosen = state.ownedShops.find(
-    (s) => (s.shopId || s.id) === els.shopSwitcher.value
-  );
-  if (chosen) selectShop(chosen);
-});
-
-// ============================================================================
-// Live Firestore Streams (Owner Scoped)
-// ============================================================================
-
-function stopListeners() {
-  state.unsubscribers.forEach((u) => {
-    try {
-      u();
-    } catch {}
+function populateShopSelector(shops, selectedId) {
+  const sel = $("shop-selector");
+  sel.innerHTML = "";
+  shops.forEach((s) => {
+    const id = s.shopId || s.id;
+    const opt = document.createElement("option");
+    opt.value = id;
+    opt.textContent = s.shopName || "Main Branch";
+    if (id === selectedId) opt.selected = true;
+    sel.appendChild(opt);
   });
-  state.unsubscribers = [];
 }
 
-function selectShop(shop) {
-  stopListeners();
-  state.activeShop = shop;
-  const shopId = shop.shopId || shop.id;
+// ============================================================================
+// REAL-TIME FIRESTORE LISTENERS (Composite-Index Free)
+// ============================================================================
+function attachShopListeners(shopDoc) {
+  clearSubscriptions();
+  const shopId = shopDoc.shopId || shopDoc.id;
   const uid = state.user.uid;
-  els.shopSwitcher.value = shopId;
+  state.activeShop = shopDoc;
 
-  // Update URL cleanly without reload
-  try {
-    const nextUrl = `${window.location.pathname}?shop=${encodeURIComponent(shopId)}`;
-    window.history.replaceState({}, "", nextUrl);
-  } catch {}
-
-  renderShopHeader();
-
-  // 1. Live Shop doc
-  state.unsubscribers.push(
+  // Live Shop doc
+  state.unsubs.push(
     onSnapshot(doc(db, "shops", shopId), (snap) => {
       if (snap.exists()) {
         state.activeShop = { id: snap.id, ...snap.data() };
-        renderShopHeader();
+        renderActiveView();
       }
     })
   );
 
-  // 2. Live Subscription doc
-  state.unsubscribers.push(
+  // Live AppConfig doc
+  state.unsubs.push(
+    onSnapshot(doc(db, "appConfig", APP_CONFIG_DOC_ID), (snap) => {
+      if (snap.exists()) {
+        state.appConfig = snap.data();
+        if (state.activeTab === "subscription") renderSubscriptionTab();
+      }
+    })
+  );
+
+  // Live Subscription doc
+  state.unsubs.push(
     onSnapshot(doc(db, "subscriptions", shopId), (snap) => {
       state.subscription = snap.exists() ? { id: snap.id, ...snap.data() } : null;
-      renderShopHeader();
+      if (state.activeTab === "subscription") renderSubscriptionTab();
     })
   );
 
-  // 3. Live Sales
-  state.unsubscribers.push(
-    onSnapshot(
-      query(
-        collection(db, "sales"),
-        where("shopId", "==", shopId),
-        where("memberUids", "array-contains", uid)
-      ),
-      (snap) => {
-        state.sales = snap.docs
-          .map((d) => ({ id: d.id, ...d.data() }))
-          .sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
-        renderAll();
-      },
-      (err) => showToast(`Sales sync error: ${err.message}`, "error")
-    )
-  );
-
-  // 4. Live Product Variants (Inventory)
-  state.unsubscribers.push(
-    onSnapshot(
-      query(
-        collection(db, "productVariants"),
-        where("shopId", "==", shopId),
-        where("memberUids", "array-contains", uid)
-      ),
-      (snap) => {
-        state.variants = snap.docs
-          .map((d) => ({ id: d.id, ...d.data() }))
-          .filter((v) => !v.archived)
-          .sort((a, b) => (a.quantity || 0) - (b.quantity || 0));
-        renderOverview();
-        renderInventoryAndExpenses();
-      }
-    )
-  );
-
-  // 5. Live Expenses
-  state.unsubscribers.push(
-    onSnapshot(
-      query(
-        collection(db, "expenses"),
-        where("shopId", "==", shopId),
-        where("memberUids", "array-contains", uid)
-      ),
-      (snap) => {
-        state.expenses = snap.docs
-          .map((d) => ({ id: d.id, ...d.data() }))
-          .sort(
-            (a, b) =>
-              (Number(b.expenseDateMillis || 0) || toMillis(b.createdAt)) -
-              (Number(a.expenseDateMillis || 0) || toMillis(a.createdAt))
-          );
-        renderOverview();
-        renderInventoryAndExpenses();
-      }
-    )
-  );
-
-  // 6. Live Staff Members
-  state.unsubscribers.push(
-    onSnapshot(
-      query(
-        collection(db, "shopMembers"),
-        where("shopId", "==", shopId),
-        where("memberUids", "array-contains", uid)
-      ),
-      (snap) => {
-        state.staffMembers = snap.docs
-          .map((d) => ({ id: d.id, ...d.data() }))
-          .sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
-        renderStaffTab();
-      }
-    )
-  );
-
-  // 7. Live Staff Invites
-  state.unsubscribers.push(
-    onSnapshot(
-      query(collection(db, "staffInvites"), where("ownerUid", "==", uid)),
-      (snap) => {
-        state.staffInvites = snap.docs
-          .map((d) => ({ id: d.id, ...d.data() }))
-          .filter((inv) => inv.shopId === shopId)
-          .sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
-        renderStaffTab();
-      }
-    )
-  );
-}
-
-// ============================================================================
-// Renderers
-// ============================================================================
-
-function renderShopHeader() {
-  const shop = state.activeShop;
-  if (!shop) return;
-  const shopId = shop.shopId || shop.id;
-  els.shopNameHeading.textContent = shop.shopName || "SHOPBOARD Store";
-  els.shopMetaLine.textContent = `${shop.ownerName || "Owner"} • ID: ${shopId}`;
-
-  const sub = state.subscription;
-  const now = Date.now();
-  if (!sub) {
-    els.subStatusPill.textContent = "Trial / Active";
-    els.subStatusPill.className = "pill pill-primary";
-    return;
-  }
-  const paidExp = Number(sub.paidExpiryMillis || 0);
-  const trialExp = Number(sub.trialExpiryMillis || 0);
-  if (sub.status === "SUSPENDED") {
-    els.subStatusPill.textContent = "Suspended";
-    els.subStatusPill.className = "pill pill-danger";
-  } else if (paidExp > now) {
-    els.subStatusPill.textContent = `Paid Active • Till ${formatDateShort(paidExp)}`;
-    els.subStatusPill.className = "pill pill-success";
-  } else if (trialExp > now) {
-    els.subStatusPill.textContent = `Free Trial • Till ${formatDateShort(trialExp)}`;
-    els.subStatusPill.className = "pill pill-primary";
-  } else {
-    els.subStatusPill.textContent = "Plan Expired";
-    els.subStatusPill.className = "pill pill-danger";
-  }
-}
-
-function computeStaffBreakdown(sales) {
-  const map = new Map();
-  sales.forEach((s) => {
-    const netAmount = Math.max(0, (Number(s.finalTotal) || 0) - (Number(s.refundedAmount) || 0));
-    const uid = s.staffUserId || "unknown";
-    const isOwner = s.staffRole === "OWNER" || uid === state.activeShop?.ownerUid;
-    const prev = map.get(uid) || {
-      uid,
-      name: s.staffName || (isOwner ? state.activeShop?.ownerName || "Owner" : "Staff"),
-      role: isOwner ? "OWNER" : "STAFF",
-      bills: 0,
-      units: 0,
-      salesTotal: 0,
-      discountTotal: 0,
-      cashTotal: 0,
-      upiVerified: 0,
-      upiPending: 0,
-    };
-    prev.bills += 1;
-    prev.units += Number(s.itemCount) || 0;
-    prev.salesTotal += netAmount;
-    prev.discountTotal += Math.max(0, Number(s.totalDiscount) || 0);
-    if (s.paymentMethod === "CASH") {
-      prev.cashTotal += netAmount;
-    } else if (isUpiVerified(s)) {
-      prev.upiVerified += netAmount;
-    } else {
-      prev.upiPending += netAmount;
-    }
-    map.set(uid, prev);
-  });
-  return Array.from(map.values()).sort((a, b) => b.salesTotal - a.salesTotal);
-}
-
-function renderAll() {
-  renderOverview();
-  renderUpiAudit();
-  renderStaffTab();
-  renderSalesLedger();
-  renderInventoryAndExpenses();
-}
-
-function renderOverview() {
-  const sales = getFilteredSales();
-  const expenses = getFilteredExpenses();
-
-  let netRevenue = 0;
-  let totalCost = 0;
-  let totalDiscount = 0;
-  let totalUnits = 0;
-  let cashTotal = 0;
-  let upiVerifiedTotal = 0;
-  let upiPendingTotal = 0;
-
-  sales.forEach((s) => {
-    const finalAmt = Number(s.finalTotal) || 0;
-    const refunded = Number(s.refundedAmount) || 0;
-    const netAmt = Math.max(0, finalAmt - refunded);
-    const ratio = finalAmt > 0 ? netAmt / finalAmt : 0;
-    netRevenue += netAmt;
-    totalCost += (Number(s.totalCost) || 0) * ratio;
-    totalDiscount += Math.max(0, Number(s.totalDiscount) || 0);
-    totalUnits += Number(s.itemCount) || 0;
-    if (s.paymentMethod === "CASH") {
-      cashTotal += netAmt;
-    } else if (isUpiVerified(s)) {
-      upiVerifiedTotal += netAmt;
-    } else {
-      upiPendingTotal += netAmt;
-    }
-  });
-
-  const expenseSum = expenses.reduce((acc, e) => acc + (Number(e.amount) || 0), 0);
-  const grossProfit = netRevenue - totalCost;
-  const netProfit = grossProfit - expenseSum;
-
-  els.kpiRevenue.textContent = formatInr(netRevenue);
-  els.kpiBills.textContent = `${sales.length} bill${sales.length === 1 ? "" : "s"} • ${totalUnits} units`;
-  els.kpiNetProfit.textContent = formatInr(netProfit);
-  els.kpiGrossProfit.textContent = `Gross ${formatInr(grossProfit)} − Expenses ${formatInr(expenseSum)}`;
-  els.kpiCash.textContent = formatInr(cashTotal);
-  els.kpiDiscounts.textContent = `Bargain Discounts: ${formatInr(totalDiscount)}`;
-  els.kpiUpiVerified.textContent = formatInr(upiVerifiedTotal);
-  els.kpiUpiPending.textContent = `Pending Verification: ${formatInr(upiPendingTotal)}`;
-
-  // Global Pending UPI count across all sales
-  const allPendingUpi = state.sales.filter(isUpiPending);
-  if (allPendingUpi.length > 0) {
-    els.upiPendingBadge.textContent = String(allPendingUpi.length);
-    els.upiPendingBadge.classList.remove("hidden");
-  } else {
-    els.upiPendingBadge.classList.add("hidden");
-  }
-
-  // Overview Pending UPI Quick List
-  if (allPendingUpi.length === 0) {
-    els.overviewUpiList.innerHTML = `<div class="empty-state">All UPI payments are verified!</div>`;
-  } else {
-    els.overviewUpiList.innerHTML = allPendingUpi
-      .slice(0, 5)
-      .map((s) => {
-        const netAmt = Math.max(0, (Number(s.finalTotal) || 0) - (Number(s.refundedAmount) || 0));
-        return `
-        <div class="row-card">
-          <div>
-            <div class="row-title">${esc(s.invoiceNumber)} &middot; <span class="mono">${formatInr(netAmt)}</span></div>
-            <div class="row-sub">By ${esc(s.staffName || "Staff")} &middot; ${formatDateTime(toMillis(s.createdAt))}</div>
-          </div>
-          <button type="button" class="btn btn-emerald btn-sm" data-verify-upi="${esc(s.id)}">Verify UPI</button>
-        </div>`;
-      })
-      .join("");
-    bindUpiButtons(els.overviewUpiList);
-  }
-
-  // Inventory Pulse
-  const totalCostVal = state.variants.reduce(
-    (acc, v) => acc + Math.max(0, Number(v.quantity) || 0) * (Number(v.weightedAvgCost) || Number(v.purchasePrice) || 0),
-    0
-  );
-  els.overviewStockSummary.textContent = `${state.variants.length} active variants • Stock Cost Value ${formatInr(totalCostVal)}`;
-  const lowStock = state.variants.filter((v) => (Number(v.quantity) || 0) <= (Number(v.lowStockThreshold) || 3));
-  if (lowStock.length === 0) {
-    els.overviewLowStockList.innerHTML = `<div class="empty-state">All garments are comfortably in stock.</div>`;
-  } else {
-    els.overviewLowStockList.innerHTML = lowStock
-      .slice(0, 5)
-      .map((v) => `
-      <div class="row-card">
-        <div>
-          <div class="row-title">${esc(v.productName)} (${esc(v.colour)} / ${esc(v.size)})</div>
-          <div class="row-sub mono">${esc(v.sku)} &middot; Price ${formatInr(v.sellingPrice)}</div>
-        </div>
-        <span class="pill ${(v.quantity || 0) <= 0 ? "pill-danger" : "pill-warning"} mono">${Number(v.quantity || 0)} left</span>
-      </div>`)
-      .join("");
-  }
-
-  // Staff breakdown table on overview
-  const breakdown = computeStaffBreakdown(sales);
-  if (breakdown.length === 0) {
-    els.overviewStaffTbody.innerHTML = `<tr><td colspan="8" class="empty-state">No sales recorded in this period.</td></tr>`;
-  } else {
-    els.overviewStaffTbody.innerHTML = breakdown
-      .map((st) => `
-      <tr>
-        <td><strong>${esc(st.name)}</strong> <span class="pill ${st.role === "OWNER" ? "pill-primary" : "pill-neutral"}">${esc(st.role)}</span></td>
-        <td class="mono">${st.bills}</td>
-        <td class="mono">${st.units}</td>
-        <td class="mono"><strong>${formatInr(st.salesTotal)}</strong></td>
-        <td class="mono">${st.discountTotal > 0 ? `<span class="pill pill-warning">${formatInr(st.discountTotal)}</span>` : "₹0"}</td>
-        <td class="mono">${formatInr(st.cashTotal)}</td>
-        <td class="mono">${formatInr(st.upiVerified)}</td>
-        <td class="mono">${st.upiPending > 0 ? `<span class="pill pill-warning">${formatInr(st.upiPending)}</span>` : "₹0"}</td>
-      </tr>`)
-      .join("");
-  }
-}
-
-function renderUpiAudit() {
-  const upiSales = state.sales.filter((s) => s.paymentMethod === "QR");
-  const pending = upiSales.filter(isUpiPending);
-  const verified = upiSales.filter(isUpiVerified);
-
-  els.upiCountPending.textContent = String(pending.length);
-  els.upiCountVerified.textContent = String(verified.length);
-  els.upiCountAll.textContent = String(upiSales.length);
-
-  let items = upiSales;
-  if (state.upiFilter === "PENDING") items = pending;
-  else if (state.upiFilter === "VERIFIED") items = verified;
-
-  if (state.upiSearch) {
-    const q = state.upiSearch;
-    items = items.filter(
-      (s) =>
-        (s.invoiceNumber || "").toLowerCase().includes(q) ||
-        (s.staffName || "").toLowerCase().includes(q) ||
-        (s.customerName || "").toLowerCase().includes(q)
+  // Helper for shop-scoped collections matching Firestore security rules
+  const watchCollection = (colName, targetKey, sortField = "createdAt") => {
+    const q = query(
+      collection(db, colName),
+      where("shopId", "==", shopId),
+      where("memberUids", "array-contains", uid)
     );
-  }
-
-  if (items.length === 0) {
-    els.upiQueueList.innerHTML = `<div class="empty-state">No UPI sales found in this filter.</div>`;
-    return;
-  }
-
-  els.upiQueueList.innerHTML = items
-    .map((s) => {
-      const netAmt = Math.max(0, (Number(s.finalTotal) || 0) - (Number(s.refundedAmount) || 0));
-      const verifiedNow = isUpiVerified(s);
-      return `
-      <div class="row-card">
-        <div>
-          <div class="row-title">
-            ${esc(s.invoiceNumber)} &middot; <span class="mono">${formatInr(netAmt)}</span>
-            ${
-              verifiedNow
-                ? `<span class="pill pill-success">UPI Verified</span>`
-                : `<span class="pill pill-warning">Pending Verification</span>`
-            }
-          </div>
-          <div class="row-sub">
-            Sold by <strong>${esc(s.staffName || "Staff")}</strong> (${esc(s.staffRole || "STAFF")})
-            ${s.customerName ? ` &middot; Customer: ${esc(s.customerName)}` : ""}
-            &middot; ${formatDateTime(toMillis(s.createdAt))}
-            ${s.totalDiscount > 0 ? ` &middot; Bargain Discount: ${formatInr(s.totalDiscount)}` : ""}
-          </div>
-        </div>
-        <div class="row-actions">
-          ${
-            verifiedNow
-              ? `<button type="button" class="btn btn-secondary btn-sm" data-revert-upi="${esc(s.id)}">Mark Pending</button>`
-              : `<button type="button" class="btn btn-emerald btn-sm" data-verify-upi="${esc(s.id)}">Verify UPI Received</button>`
+    state.unsubs.push(
+      onSnapshot(
+        q,
+        (snap) => {
+          const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          if (sortField) {
+            list.sort((a, b) => toMillis(b[sortField]) - toMillis(a[sortField]));
           }
-        </div>
-      </div>`;
+          state[targetKey] = list;
+          renderAllBadges();
+          renderActiveView();
+        },
+        (err) => {
+          console.warn(`Listener error for ${colName}:`, err?.message);
+        }
+      )
+    );
+  };
+
+  watchCollection("sales", "sales", "createdAt");
+  watchCollection("saleItems", "saleItems", null);
+  watchCollection("products", "products", "createdAt");
+  watchCollection("productVariants", "variants", null);
+  watchCollection("purchases", "purchases", "createdAt");
+  watchCollection("customers", "customers", "createdAt");
+  watchCollection("suppliers", "suppliers", "createdAt");
+  watchCollection("expenses", "expenses", "createdAt");
+  watchCollection("shopMembers", "staffMembers", "createdAt");
+
+  // Subscription requests (ownerUid scoped)
+  const reqQ = query(
+    collection(db, "subscriptionRequests"),
+    where("shopId", "==", shopId),
+    where("ownerUid", "==", uid)
+  );
+  state.unsubs.push(
+    onSnapshot(
+      reqQ,
+      (snap) => {
+        const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        list.sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
+        state.subscriptionRequests = list;
+        if (state.activeTab === "subscription") renderSubscriptionTab();
+      },
+      () => {}
+    )
+  );
+}
+
+// ============================================================================
+// NAVIGATION & GLOBAL CONTROLS
+// ============================================================================
+function switchTab(tabName) {
+  state.activeTab = tabName;
+  document.querySelectorAll(".nav-link").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.tab === tabName);
+  });
+  document.querySelectorAll(".tab-panel").forEach((panel) => {
+    panel.classList.toggle("active", panel.id === `tab-${tabName}`);
+  });
+  closeMobileSidebar();
+  renderActiveView();
+}
+
+function closeMobileSidebar() {
+  $("erp-sidebar").classList.remove("open");
+  $("sidebar-backdrop").classList.add("hidden");
+}
+
+function renderAllBadges() {
+  const activeVariants = state.variants.filter((v) => v.isActive !== false);
+  const outCount = activeVariants.filter((v) => (Number(v.quantity) || 0) <= 0).length;
+  const lowCount = activeVariants.filter((v) => {
+    const q = Number(v.quantity) || 0;
+    const t = Number(v.lowStockThreshold) || Number(state.activeShop?.lowStockDefaultThreshold) || 5;
+    return q > 0 && q <= t;
+  }).length;
+  const totalAlerts = outCount + lowCount;
+
+  const navBadge = $("nav-lowstock-badge");
+  const topDot = $("notif-dot");
+  if (totalAlerts > 0) {
+    navBadge.textContent = totalAlerts > 99 ? "99+" : String(totalAlerts);
+    navBadge.classList.remove("hidden");
+    topDot.classList.remove("hidden");
+  } else {
+    navBadge.classList.add("hidden");
+    topDot.classList.add("hidden");
+  }
+}
+
+function renderActiveView() {
+  switch (state.activeTab) {
+    case "dashboard": renderDashboard(); break;
+    case "sales": renderSalesTab(); break;
+    case "products": renderProductsTab(); break;
+    case "inventory": renderInventoryTab(); break;
+    case "purchase": renderPurchaseTab(); break;
+    case "staff": renderStaffTab(); break;
+    case "customers": renderCustomersTab(); break;
+    case "suppliers": renderSuppliersTab(); break;
+    case "reports": renderReportsTab(); break;
+    case "settings": renderSettingsTab(); break;
+    case "subscription": renderSubscriptionTab(); break;
+  }
+}
+
+// ============================================================================
+// TAB 1: DASHBOARD (Exact Reference ERP Structure in My Merchant Green)
+// ============================================================================
+function renderDashboard() {
+  const completedSales = state.sales.filter((s) => s.status !== "REFUNDED");
+  const todayStart = startOfTodayMillis();
+  const todaySales = completedSales.filter((s) => toMillis(s.createdAt) >= todayStart);
+  const todayTotal = todaySales.reduce((acc, s) => acc + (Number(s.finalTotal) || 0), 0);
+
+  const activeVariants = state.variants.filter((v) => v.isActive !== false);
+  const totalStockUnits = activeVariants.reduce((acc, v) => acc + Math.max(0, Number(v.quantity) || 0), 0);
+  const activeProductsCount = state.products.filter((p) => p.isActive !== false).length;
+  const activeStaffCount = state.staffMembers.filter((m) => m.isActive !== false && String(m.role || "STAFF").toUpperCase() !== "OWNER").length;
+
+  const outOfStockCount = activeVariants.filter((v) => (Number(v.quantity) || 0) <= 0).length;
+  const lowStockCount = activeVariants.filter((v) => {
+    const q = Number(v.quantity) || 0;
+    const t = Number(v.lowStockThreshold) || Number(state.activeShop?.lowStockDefaultThreshold) || 5;
+    return q > 0 && q <= t;
+  }).length;
+
+  // 1. Top 4 KPI Cards
+  $("kpi-today-sales").textContent = formatInr(todayTotal);
+  $("kpi-total-bills").textContent = formatNumber(state.sales.length);
+  $("kpi-total-stock").textContent = formatNumber(totalStockUnits);
+  $("kpi-active-staff").textContent = formatNumber(activeStaffCount);
+
+  // 2. Sales Overview Spline Area Chart
+  renderSalesOverviewChart(completedSales);
+
+  // 3. Top Selling Products (Top 5)
+  renderTopSellingProducts();
+
+  // 4. Payment Summary Donut Chart
+  renderPaymentDonut(completedSales);
+
+  // 5. Inventory Overview Card
+  $("inv-total-products").textContent = formatNumber(activeProductsCount);
+  $("inv-available-stock").textContent = formatNumber(totalStockUnits);
+  $("inv-low-stock").textContent = formatNumber(lowStockCount);
+  $("inv-out-stock").textContent = formatNumber(outOfStockCount);
+
+  // 6. Recent Transactions Table
+  renderRecentTransactions();
+}
+
+function renderSalesOverviewChart(completedSales) {
+  const wrap = $("sales-chart-wrap");
+  const buckets = buildChartBuckets(completedSales, state.chartRange);
+  const width = 660;
+  const height = 235;
+  const pad = { top: 18, right: 20, bottom: 32, left: 48 };
+  const innerW = width - pad.left - pad.right;
+  const innerH = height - pad.top - pad.bottom;
+
+  const maxRaw = Math.max(...buckets.map((b) => b.value), 0);
+  const maxVal = maxRaw <= 0 ? 1000 : Math.ceil(maxRaw / 100) * 100;
+  const yTicks = 5;
+
+  const points = buckets.map((b, i) => {
+    const x = pad.left + (buckets.length === 1 ? innerW / 2 : (i / (buckets.length - 1)) * innerW);
+    const y = pad.top + innerH - (b.value / maxVal) * innerH;
+    return { x, y, ...b };
+  });
+
+  // Smooth cubic bezier curve path
+  let lineD = "";
+  if (points.length > 0) {
+    lineD = `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
+    for (let i = 0; i < points.length - 1; i++) {
+      const p0 = points[i];
+      const p1 = points[i + 1];
+      const midX = ((p0.x + p1.x) / 2).toFixed(1);
+      lineD += ` C ${midX} ${p0.y.toFixed(1)}, ${midX} ${p1.y.toFixed(1)}, ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`;
+    }
+  }
+
+  const areaD = points.length
+    ? `${lineD} L ${points[points.length - 1].x.toFixed(1)} ${(pad.top + innerH).toFixed(1)} L ${points[0].x.toFixed(1)} ${(pad.top + innerH).toFixed(1)} Z`
+    : "";
+
+  let gridLines = "";
+  for (let i = 0; i <= yTicks; i++) {
+    const val = Math.round((maxVal / yTicks) * i);
+    const y = pad.top + innerH - (i / yTicks) * innerH;
+    const label = val >= 1000 ? `${(val / 1000).toFixed(val % 1000 === 0 ? 0 : 1)}k` : String(val);
+    gridLines += `
+      <line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${width - pad.right}" y2="${y.toFixed(1)}" stroke="#E6EEE9" stroke-dasharray="${i === 0 ? "0" : "4 4"}" stroke-width="1" />
+      <text x="${pad.left - 10}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="#7A8C81" font-size="11" font-weight="500">${label}</text>
+    `;
+  }
+
+  const xLabels = points
+    .map((p, idx) => {
+      if (state.chartRange === "30D" && idx % 5 !== 0 && idx !== points.length - 1) return "";
+      return `<text x="${p.x.toFixed(1)}" y="${height - 8}" text-anchor="middle" fill="#64746A" font-size="11.5" font-weight="500">${escapeHtml(p.label)}</text>`;
     })
     .join("");
-  bindUpiButtons(els.upiQueueList);
-}
 
-function bindUpiButtons(root) {
-  root.querySelectorAll("[data-verify-upi]").forEach((btn) => {
-    btn.addEventListener("click", () => updateUpiVerification(btn.dataset.verifyUpi, true, btn));
-  });
-  root.querySelectorAll("[data-revert-upi]").forEach((btn) => {
-    btn.addEventListener("click", () => updateUpiVerification(btn.dataset.revertUpi, false, btn));
-  });
-}
+  const dots = points
+    .map(
+      (p, idx) => `
+      <circle
+        cx="${p.x.toFixed(1)}"
+        cy="${p.y.toFixed(1)}"
+        r="5"
+        fill="#FFFFFF"
+        stroke="#7F3FF7"
+        stroke-width="2.5"
+        class="chart-dot"
+        data-idx="${idx}"
+        style="cursor:pointer; opacity:${p.value > 0 ? 1 : 0.35}"
+      />`
+    )
+    .join("");
 
-async function updateUpiVerification(saleId, verified, btn) {
-  if (!state.user || !state.activeShop) return;
-  const orig = btn.textContent;
-  btn.disabled = true;
-  btn.textContent = "Saving...";
-  const nextStatus = verified ? "VERIFIED" : "PENDING_VERIFICATION";
-  const now = Date.now();
-  try {
-    await updateDoc(doc(db, "sales", saleId), {
-      paymentConfirmationStatus: nextStatus,
-      upiVerifiedBy: verified ? state.user.uid : "",
-      upiVerifiedAtMillis: verified ? now : 0,
-      updatedAt: serverTimestamp(),
+  wrap.innerHTML = `
+    <svg viewBox="0 0 ${width} ${height}" class="sales-chart-svg" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="merchantAreaGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#7F3FF7" stop-opacity="0.34" />
+          <stop offset="100%" stop-color="#A77BFF" stop-opacity="0.02" />
+        </linearGradient>
+      </defs>
+      ${gridLines}
+      <path d="${areaD}" fill="url(#merchantAreaGrad)" />
+      <path d="${lineD}" fill="none" stroke="#6428D9" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+      ${dots}
+      ${xLabels}
+    </svg>
+    <div id="sales-chart-tooltip" class="chart-tooltip hidden"></div>
+  `;
+
+  const tooltip = $("sales-chart-tooltip");
+  wrap.querySelectorAll(".chart-dot").forEach((dot) => {
+    dot.addEventListener("mouseenter", () => {
+      const idx = Number(dot.dataset.idx);
+      const pt = points[idx];
+      if (!pt) return;
+      tooltip.textContent = `${pt.fullLabel}: ${formatInr(pt.value)}`;
+      tooltip.style.left = `${(pt.x / width) * 100}%`;
+      tooltip.style.top = `${(pt.y / height) * 100}%`;
+      tooltip.classList.remove("hidden");
     });
-    // Also update matching payment record if present
-    try {
-      const shopId = state.activeShop.shopId || state.activeShop.id;
-      const paySnap = await getDocs(
-        query(
-          collection(db, "payments"),
-          where("shopId", "==", shopId),
-          where("memberUids", "array-contains", state.user.uid)
-        )
-      );
-      const match = paySnap.docs.find((d) => d.data().saleId === saleId);
-      if (match) {
-        await updateDoc(doc(db, "payments", match.id), {
-          confirmationStatus: nextStatus,
-          verifiedBy: verified ? state.user.uid : "",
-          verifiedAtMillis: verified ? now : 0,
-        });
-      }
-    } catch {}
-    showToast(verified ? "UPI payment marked VERIFIED!" : "UPI payment reverted to Pending.", "success");
-  } catch (err) {
-    showToast(`Update failed: ${err.message}`, "error");
-    btn.disabled = false;
-    btn.textContent = orig;
+    dot.addEventListener("mouseleave", () => tooltip.classList.add("hidden"));
+  });
+}
+
+function buildChartBuckets(completedSales, range) {
+  const now = new Date();
+  if (range === "TODAY") {
+    const slots = [
+      { label: "9 AM", fullLabel: "Morning (0-11)", start: 0, end: 12 },
+      { label: "12 PM", fullLabel: "Midday (12-14)", start: 12, end: 15 },
+      { label: "3 PM", fullLabel: "Afternoon (15-17)", start: 15, end: 18 },
+      { label: "6 PM", fullLabel: "Evening (18-20)", start: 18, end: 21 },
+      { label: "9 PM", fullLabel: "Night (21-24)", start: 21, end: 24 },
+    ];
+    const todayStart = startOfTodayMillis();
+    const todayOnly = completedSales.filter((s) => toMillis(s.createdAt) >= todayStart);
+    return slots.map((slot) => {
+      const sum = todayOnly
+        .filter((s) => {
+          const h = new Date(toMillis(s.createdAt)).getHours();
+          return h >= slot.start && h < slot.end;
+        })
+        .reduce((acc, s) => acc + (Number(s.finalTotal) || 0), 0);
+      return { label: slot.label, fullLabel: slot.fullLabel, value: sum };
+    });
   }
+
+  const daysCount = range === "30D" ? 30 : 7;
+  const buckets = [];
+  for (let i = daysCount - 1; i >= 0; i--) {
+    const d = new Date(now);
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() - i);
+    const startMs = d.getTime();
+    const endMs = startMs + 86400000;
+    const sum = completedSales
+      .filter((s) => {
+        const ms = toMillis(s.createdAt);
+        return ms >= startMs && ms < endMs;
+      })
+      .reduce((acc, s) => acc + (Number(s.finalTotal) || 0), 0);
+
+    const label =
+      range === "7D"
+        ? d.toLocaleDateString("en-IN", { weekday: "short" })
+        : d.toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
+    buckets.push({
+      label,
+      fullLabel: d.toLocaleDateString("en-IN", { day: "2-digit", month: "short" }),
+      value: sum,
+    });
+  }
+  return buckets;
+}
+
+function renderTopSellingProducts() {
+  const container = $("top-products-list");
+  const validSaleIds = new Set(state.sales.filter((s) => s.status !== "REFUNDED").map((s) => s.id));
+  const counts = new Map();
+
+  state.saleItems.forEach((item) => {
+    if (!validSaleIds.has(item.saleId)) return;
+    const key = item.productId || item.productName || "Product";
+    const prev = counts.get(key) || {
+      productId: item.productId,
+      name: item.productName || "Item",
+      qty: 0,
+    };
+    prev.qty += Number(item.quantity) || 0;
+    counts.set(key, prev);
+  });
+
+  const ranked = Array.from(counts.values())
+    .sort((a, b) => b.qty - a.qty)
+    .slice(0, 5);
+
+  if (ranked.length === 0) {
+    container.innerHTML = `<div class="empty-mini">Complete a sale in My Merchant app to see top-selling products here.</div>`;
+    return;
+  }
+
+  const productMap = new Map(state.products.map((p) => [p.id, p]));
+  container.innerHTML = ranked
+    .map((item, i) => {
+      const prod = productMap.get(item.productId);
+      const imgSrc = base64ToImgSrc(prod?.photoBase64);
+      const thumb = imgSrc
+        ? `<img src="${imgSrc}" alt="${escapeHtml(item.name)}" />`
+        : escapeHtml(initialsOf(item.name));
+      return `
+        <div class="top-prod-item">
+          <div class="top-prod-thumb">${thumb}</div>
+          <div class="top-prod-name">${i + 1}. ${escapeHtml(item.name)}</div>
+          <div class="top-prod-qty">${formatNumber(item.qty)}</div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+function renderPaymentDonut(completedSales) {
+  const upiTotal = completedSales
+    .filter((s) => String(s.paymentMethod || "").toUpperCase() === "QR")
+    .reduce((acc, s) => acc + (Number(s.finalTotal) || 0), 0);
+  const cashTotal = completedSales
+    .filter((s) => String(s.paymentMethod || "").toUpperCase() !== "QR")
+    .reduce((acc, s) => acc + (Number(s.finalTotal) || 0), 0);
+
+  const grand = upiTotal + cashTotal;
+  const upiPct = grand > 0 ? Math.round((upiTotal / grand) * 100) : 0;
+  const cashPct = grand > 0 ? 100 - upiPct : 0;
+
+  $("upi-pct-label").textContent = `${upiPct}%`;
+  $("cash-pct-label").textContent = `${cashPct}%`;
+  $("upi-amt-label").textContent = formatInr(upiTotal);
+  $("cash-amt-label").textContent = formatInr(cashTotal);
+
+  const r = 56;
+  const circ = 2 * Math.PI * r;
+  const upiDash = grand > 0 ? (upiPct / 100) * circ : 0;
+
+  $("payment-donut-wrap").innerHTML = `
+    <svg viewBox="0 0 160 160" width="162" height="162" aria-label="Payment method split">
+      <circle cx="80" cy="80" r="${r}" fill="none" stroke="#E8E1FA" stroke-width="26" />
+      <circle
+        cx="80"
+        cy="80"
+        r="${r}"
+        fill="none"
+        stroke="#7F3FF7"
+        stroke-width="26"
+        stroke-dasharray="${upiDash.toFixed(1)} ${circ.toFixed(1)}"
+        transform="rotate(-90 80 80)"
+      />
+      <text x="80" y="77" text-anchor="middle" fill="#14112B" font-size="14" font-weight="800">${grand > 0 ? upiPct + "%" : "0%"}</text>
+      <text x="80" y="94" text-anchor="middle" fill="#6B6782" font-size="10.5" font-weight="600">UPI Share</text>
+    </svg>
+  `;
+}
+
+function renderRecentTransactions() {
+  const tbody = $("recent-transactions-body");
+  const q = state.searchQuery.toLowerCase();
+  const filtered = state.sales
+    .filter((s) => {
+      if (!q) return true;
+      return (
+        String(s.invoiceNumber || "").toLowerCase().includes(q) ||
+        String(s.staffName || "").toLowerCase().includes(q) ||
+        String(s.customerName || "").toLowerCase().includes(q)
+      );
+    })
+    .slice(0, 8);
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="6" class="empty-cell">No transactions recorded yet.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = filtered
+    .map((s) => {
+      const isRefunded = s.status === "REFUNDED";
+      const methodLabel = String(s.paymentMethod || "").toUpperCase() === "QR" ? "UPI" : "Cash";
+      const statusHtml = isRefunded
+        ? `<span class="status-pill status-refunded">Refunded</span>`
+        : `<span class="status-pill status-completed">Completed</span>`;
+      const billNo = s.invoiceNumber ? (s.invoiceNumber.startsWith("#") ? s.invoiceNumber : `#${s.invoiceNumber}`) : "#BILL";
+      return `
+        <tr class="clickable-row" data-sale-id="${escapeHtml(s.id)}">
+          <td>${formatDateShort(toMillis(s.createdAt))}</td>
+          <td class="mono">${escapeHtml(billNo)}</td>
+          <td>${escapeHtml(s.staffName || state.activeShop?.ownerName || "Owner")}</td>
+          <td>${methodLabel}</td>
+          <td><strong>${formatInr(s.finalTotal)}</strong></td>
+          <td>${statusHtml}</td>
+        </tr>
+      `;
+    })
+    .join("");
+
+  tbody.querySelectorAll("tr[data-sale-id]").forEach((row) => {
+    row.addEventListener("click", () => openSaleDetailModal(row.dataset.saleId));
+  });
+}
+
+// ============================================================================
+// TAB 2: POS / SALES
+// ============================================================================
+function renderSalesTab() {
+  const q = state.searchQuery.toLowerCase();
+  const pf = state.salesPaymentFilter;
+
+  const list = state.sales.filter((s) => {
+    const matchFilter =
+      pf === "ALL" ||
+      (pf === "REFUNDED" && s.status === "REFUNDED") ||
+      (pf === "QR" && s.paymentMethod === "QR" && s.status !== "REFUNDED") ||
+      (pf === "CASH" && s.paymentMethod !== "QR" && s.status !== "REFUNDED");
+    if (!matchFilter) return false;
+    if (!q) return true;
+    return (
+      String(s.invoiceNumber || "").toLowerCase().includes(q) ||
+      String(s.staffName || "").toLowerCase().includes(q) ||
+      String(s.customerName || "").toLowerCase().includes(q) ||
+      String(s.customerMobile || "").toLowerCase().includes(q)
+    );
+  });
+
+  const completed = list.filter((s) => s.status !== "REFUNDED");
+  const totalAmt = completed.reduce((a, s) => a + (Number(s.finalTotal) || 0), 0);
+  const cashAmt = completed.filter((s) => s.paymentMethod !== "QR").reduce((a, s) => a + (Number(s.finalTotal) || 0), 0);
+  const upiAmt = completed.filter((s) => s.paymentMethod === "QR").reduce((a, s) => a + (Number(s.finalTotal) || 0), 0);
+  const totalDisc = completed.reduce((a, s) => a + Math.max(0, Number(s.totalDiscount) || 0), 0);
+
+  $("sales-summary-strip").innerHTML = `
+    <div class="mini-kpi-card"><div class="mini-kpi-label">Matching Bills</div><div class="mini-kpi-val">${formatNumber(list.length)}</div></div>
+    <div class="mini-kpi-card"><div class="mini-kpi-label">Net Revenue</div><div class="mini-kpi-val">${formatInr(totalAmt)}</div></div>
+    <div class="mini-kpi-card"><div class="mini-kpi-label">UPI Collection</div><div class="mini-kpi-val">${formatInr(upiAmt)}</div></div>
+    <div class="mini-kpi-card"><div class="mini-kpi-label">Cash Collection</div><div class="mini-kpi-val">${formatInr(cashAmt)}</div></div>
+    <div class="mini-kpi-card"><div class="mini-kpi-label">Bargain Discounts</div><div class="mini-kpi-val">${formatInr(totalDisc)}</div></div>
+  `;
+
+  const tbody = $("all-sales-body");
+  if (list.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="9" class="empty-cell">No sales match your current filter.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = list
+    .map((s) => {
+      const isRefunded = s.status === "REFUNDED";
+      const methodLabel = s.paymentMethod === "QR" ? "UPI" : "Cash";
+      return `
+        <tr class="clickable-row" data-sale-id="${escapeHtml(s.id)}">
+          <td>${formatDateTime(toMillis(s.createdAt))}</td>
+          <td class="mono">${escapeHtml(s.invoiceNumber || s.id)}</td>
+          <td>${escapeHtml(s.customerName || "Walk-in")}</td>
+          <td>${escapeHtml(s.staffName || state.activeShop?.ownerName || "Owner")}</td>
+          <td>${formatNumber(s.itemCount || 0)}</td>
+          <td>${methodLabel}</td>
+          <td>${Number(s.totalDiscount) > 0 ? "-" + formatInr(s.totalDiscount) : "—"}</td>
+          <td><strong>${formatInr(s.finalTotal)}</strong></td>
+          <td>${isRefunded ? `<span class="status-pill status-refunded">Refunded</span>` : `<span class="status-pill status-completed">Completed</span>`}</td>
+        </tr>
+      `;
+    })
+    .join("");
+
+  tbody.querySelectorAll("tr[data-sale-id]").forEach((row) => {
+    row.addEventListener("click", () => openSaleDetailModal(row.dataset.saleId));
+  });
+}
+
+// ============================================================================
+// TAB 3: PRODUCTS
+// ============================================================================
+function renderProductsTab() {
+  const catSel = $("products-category-filter");
+  const categories = Array.from(new Set(state.products.map((p) => p.category).filter(Boolean))).sort();
+  const prevCat = state.productsCategoryFilter;
+  catSel.innerHTML = `<option value="ALL">All Categories</option>` + categories.map((c) => `<option value="${escapeHtml(c)}" ${c === prevCat ? "selected" : ""}>${escapeHtml(c)}</option>`).join("");
+
+  const q = state.searchQuery.toLowerCase();
+  const filtered = state.products.filter((p) => {
+    if (p.isActive === false) return false;
+    if (state.productsCategoryFilter !== "ALL" && p.category !== state.productsCategoryFilter) return false;
+    if (!q) return true;
+    return (
+      String(p.name || "").toLowerCase().includes(q) ||
+      String(p.brand || "").toLowerCase().includes(q) ||
+      String(p.category || "").toLowerCase().includes(q)
+    );
+  });
+
+  const tbody = $("products-table-body");
+  if (filtered.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="7" class="empty-cell">No products found.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = filtered
+    .map((p) => {
+      const vars = state.variants.filter((v) => v.productId === p.id && v.isActive !== false);
+      const stock = vars.reduce((a, v) => a + Math.max(0, Number(v.quantity) || 0), 0);
+      const prices = vars.map((v) => Number(v.sellingPrice) || 0).filter((x) => x > 0);
+      const minP = prices.length ? Math.min(...prices) : Number(p.defaultSellingPrice) || 0;
+      const maxP = prices.length ? Math.max(...prices) : minP;
+      const priceLabel = minP === maxP ? formatInr(minP) : `${formatInr(minP)} – ${formatInr(maxP)}`;
+      const imgSrc = base64ToImgSrc(p.photoBase64);
+      const badge = stock <= 0
+        ? `<span class="status-pill status-danger">Out of Stock</span>`
+        : stock <= 5
+        ? `<span class="status-pill status-warning">Low Stock</span>`
+        : `<span class="status-pill status-completed">In Stock</span>`;
+
+      return `
+        <tr>
+          <td>
+            <div style="display:flex;align-items:center;gap:10px">
+              <div class="top-prod-thumb">${imgSrc ? `<img src="${imgSrc}" alt="" />` : escapeHtml(initialsOf(p.name))}</div>
+              <div>
+                <strong>${escapeHtml(p.name)}</strong>
+                <div style="font-size:0.75rem;color:var(--text-muted)">${escapeHtml(p.gender || "")}</div>
+              </div>
+            </div>
+          </td>
+          <td>${escapeHtml(p.category || "—")}</td>
+          <td>${escapeHtml([p.brand, p.fabric].filter(Boolean).join(" • ") || "—")}</td>
+          <td>${vars.length}</td>
+          <td><strong>${formatNumber(stock)}</strong></td>
+          <td>${priceLabel}</td>
+          <td>${badge}</td>
+        </tr>
+      `;
+    })
+    .join("");
+}
+
+// ============================================================================
+// TAB 4: INVENTORY
+// ============================================================================
+function renderInventoryTab() {
+  const defaultThresh = Number(state.activeShop?.lowStockDefaultThreshold) || 5;
+  const activeVariants = state.variants.filter((v) => v.isActive !== false);
+  const q = state.searchQuery.toLowerCase();
+
+  const totalUnits = activeVariants.reduce((a, v) => a + Math.max(0, Number(v.quantity) || 0), 0);
+  const totalCostVal = activeVariants.reduce((a, v) => a + Math.max(0, Number(v.quantity) || 0) * (Number(v.purchasePrice) || 0), 0);
+  const totalRetailVal = activeVariants.reduce((a, v) => a + Math.max(0, Number(v.quantity) || 0) * (Number(v.sellingPrice) || 0), 0);
+  const outCount = activeVariants.filter((v) => (Number(v.quantity) || 0) <= 0).length;
+  const lowCount = activeVariants.filter((v) => {
+    const qty = Number(v.quantity) || 0;
+    const t = Number(v.lowStockThreshold) || defaultThresh;
+    return qty > 0 && qty <= t;
+  }).length;
+
+  $("inventory-summary-strip").innerHTML = `
+    <div class="mini-kpi-card"><div class="mini-kpi-label">Available Units</div><div class="mini-kpi-val">${formatNumber(totalUnits)}</div></div>
+    <div class="mini-kpi-card"><div class="mini-kpi-label">Retail Valuation</div><div class="mini-kpi-val">${formatInr(totalRetailVal)}</div></div>
+    <div class="mini-kpi-card"><div class="mini-kpi-label">Purchase Cost Value</div><div class="mini-kpi-val">${formatInr(totalCostVal)}</div></div>
+    <div class="mini-kpi-card"><div class="mini-kpi-label">Low / Out of Stock</div><div class="mini-kpi-val" style="color:var(--danger-text)">${lowCount} / ${outCount}</div></div>
+  `;
+
+  const filtered = activeVariants
+    .filter((v) => {
+      const qty = Number(v.quantity) || 0;
+      const t = Number(v.lowStockThreshold) || defaultThresh;
+      if (state.inventoryFilter === "OUT" && qty > 0) return false;
+      if (state.inventoryFilter === "LOW" && !(qty > 0 && qty <= t)) return false;
+      if (state.inventoryFilter === "HEALTHY" && qty <= t) return false;
+      if (!q) return true;
+      return (
+        String(v.productName || "").toLowerCase().includes(q) ||
+        String(v.barcode || "").toLowerCase().includes(q) ||
+        String(v.sku || "").toLowerCase().includes(q) ||
+        String(v.colour || "").toLowerCase().includes(q) ||
+        String(v.size || "").toLowerCase().includes(q)
+      );
+    })
+    .sort((a, b) => (Number(a.quantity) || 0) - (Number(b.quantity) || 0));
+
+  const tbody = $("inventory-table-body");
+  if (filtered.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="7" class="empty-cell">No stock items match this filter.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = filtered
+    .map((v) => {
+      const qty = Number(v.quantity) || 0;
+      const t = Number(v.lowStockThreshold) || defaultThresh;
+      const health =
+        qty <= 0
+          ? `<span class="status-pill status-danger">Out of Stock</span>`
+          : qty <= t
+          ? `<span class="status-pill status-warning">Low (≤${t})</span>`
+          : `<span class="status-pill status-completed">Healthy</span>`;
+      return `
+        <tr>
+          <td>
+            <strong>${escapeHtml(v.productName || "Item")}</strong>
+            <div style="font-size:0.76rem;color:var(--text-muted)">Size ${escapeHtml(v.size || "—")} • ${escapeHtml(v.colour || "—")}</div>
+          </td>
+          <td class="mono">${escapeHtml(v.barcode || v.sku || "—")}</td>
+          <td>${formatInr(v.purchasePrice)}</td>
+          <td><strong>${formatInr(v.sellingPrice)}</strong></td>
+          <td><strong>${formatNumber(qty)}</strong></td>
+          <td>${formatInr(Math.max(0, qty) * (Number(v.sellingPrice) || 0))}</td>
+          <td>${health}</td>
+        </tr>
+      `;
+    })
+    .join("");
+}
+
+// ============================================================================
+// TAB 5: PURCHASE
+// ============================================================================
+function renderPurchaseTab() {
+  const q = state.searchQuery.toLowerCase();
+  const list = state.purchases.filter((p) => {
+    if (!q) return true;
+    return (
+      String(p.supplierName || "").toLowerCase().includes(q) ||
+      String(p.productName || "").toLowerCase().includes(q) ||
+      String(p.invoiceNumber || "").toLowerCase().includes(q)
+    );
+  });
+
+  const totalCost = list.reduce((a, p) => a + (Number(p.totalCost) || 0), 0);
+  const totalQty = list.reduce((a, p) => a + (Number(p.quantityAdded) || 0), 0);
+
+  $("purchase-summary-strip").innerHTML = `
+    <div class="mini-kpi-card"><div class="mini-kpi-label">Purchase Bills</div><div class="mini-kpi-val">${formatNumber(list.length)}</div></div>
+    <div class="mini-kpi-card"><div class="mini-kpi-label">Units Restocked</div><div class="mini-kpi-val">${formatNumber(totalQty)}</div></div>
+    <div class="mini-kpi-card"><div class="mini-kpi-label">Total Purchase Spend</div><div class="mini-kpi-val">${formatInr(totalCost)}</div></div>
+  `;
+
+  const tbody = $("purchase-table-body");
+  if (list.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="7" class="empty-cell">No purchase entries recorded yet.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = list
+    .map(
+      (p) => `
+      <tr>
+        <td>${formatDateShort(toMillis(p.createdAt))}</td>
+        <td class="mono">${escapeHtml(p.invoiceNumber || "—")}</td>
+        <td>${escapeHtml(p.supplierName || "Direct")}</td>
+        <td>${escapeHtml(p.productName || "Item")} <span style="color:var(--text-muted)">${escapeHtml(p.variantLabel || "")}</span></td>
+        <td><strong>+${formatNumber(p.quantityAdded)}</strong></td>
+        <td>${formatInr(p.costPerUnit)}</td>
+        <td><strong>${formatInr(p.totalCost)}</strong></td>
+      </tr>
+    `
+    )
+    .join("");
+}
+
+// ============================================================================
+// TAB 6: STAFF MANAGEMENT & PERFORMANCE
+// ============================================================================
+function computeStaffMetrics(member) {
+  const completed = state.sales.filter((s) => s.status !== "REFUNDED");
+  const uidMatch = member.staffUid || "";
+  const codeMatch = String(member.staffCode || "").toLowerCase();
+  const nameMatch = String(member.name || "").toLowerCase();
+
+  const staffSales = completed.filter((s) => {
+    if (uidMatch && s.staffUid === uidMatch) return true;
+    if (codeMatch && String(s.staffCode || "").toLowerCase() === codeMatch) return true;
+    if (nameMatch && String(s.staffName || "").toLowerCase() === nameMatch) return true;
+    return false;
+  });
+
+  const todayStart = startOfTodayMillis();
+  const monthStart = startOfMonthMillis();
+
+  const totalAmount = staffSales.reduce((a, s) => a + (Number(s.finalTotal) || 0), 0);
+  const cashAmount = staffSales.filter((s) => s.paymentMethod !== "QR").reduce((a, s) => a + (Number(s.finalTotal) || 0), 0);
+  const upiAmount = staffSales.filter((s) => s.paymentMethod === "QR").reduce((a, s) => a + (Number(s.finalTotal) || 0), 0);
+  const todayAmount = staffSales.filter((s) => toMillis(s.createdAt) >= todayStart).reduce((a, s) => a + (Number(s.finalTotal) || 0), 0);
+  const monthAmount = staffSales.filter((s) => toMillis(s.createdAt) >= monthStart).reduce((a, s) => a + (Number(s.finalTotal) || 0), 0);
+  const itemsSold = staffSales.reduce((a, s) => a + (Number(s.itemCount) || 0), 0);
+  const discountGiven = staffSales.reduce((a, s) => a + Math.max(0, Number(s.totalDiscount) || 0), 0);
+
+  return {
+    sales: staffSales,
+    billCount: staffSales.length,
+    itemsSold,
+    totalAmount,
+    cashAmount,
+    upiAmount,
+    todayAmount,
+    monthAmount,
+    discountGiven,
+  };
 }
 
 function renderStaffTab() {
-  // Staff Members with live Active toggle
-  if (state.staffMembers.length === 0) {
-    els.staffMembersList.innerHTML = `<div class="empty-state">No activated staff yet. Invite staff from your SHOPBOARD Android app &rarr; More &rarr; Staff Management.</div>`;
-  } else {
-    els.staffMembersList.innerHTML = state.staffMembers
-      .map((m) => `
-      <div class="row-card">
-        <div>
-          <div class="row-title">
-            ${esc(m.staffName || "Staff")}
-            ${m.staffCode ? `<span class="pill pill-primary mono">${esc(m.staffCode)}</span>` : ""}
-            <span class="pill ${m.active ? "pill-success" : "pill-danger"}">${m.active ? "ACTIVE" : "DEACTIVATED"}</span>
-          </div>
-          <div class="row-sub">${esc(m.staffEmail || "—")} &middot; ${esc(m.staffMobile || "—")}</div>
-        </div>
-        <label class="switch-wrap" title="Toggle instant staff access">
-          <span class="switch">
-            <input type="checkbox" data-toggle-staff="${esc(m.id)}" ${m.active ? "checked" : ""} />
-            <span class="slider"></span>
-          </span>
-          <span>${m.active ? "Active" : "Blocked"}</span>
-        </label>
-      </div>`)
-      .join("");
+  const staffOnly = state.staffMembers.filter((m) => String(m.role || "STAFF").toUpperCase() !== "OWNER");
+  const activeCount = staffOnly.filter((m) => m.isActive !== false).length;
+  const totalStaffRevenue = staffOnly.reduce((acc, m) => acc + computeStaffMetrics(m).totalAmount, 0);
 
-    els.staffMembersList.querySelectorAll("[data-toggle-staff]").forEach((cb) => {
-      cb.addEventListener("change", () => toggleStaffActive(cb.dataset.toggleStaff, cb.checked, cb));
-    });
-  }
+  $("staff-summary-strip").innerHTML = `
+    <div class="mini-kpi-card"><div class="mini-kpi-label">Total Staff</div><div class="mini-kpi-val">${formatNumber(staffOnly.length)}</div></div>
+    <div class="mini-kpi-card"><div class="mini-kpi-label">Active Counters</div><div class="mini-kpi-val" style="color:var(--brand-primary)">${formatNumber(activeCount)}</div></div>
+    <div class="mini-kpi-card"><div class="mini-kpi-label">Staff Generated Revenue</div><div class="mini-kpi-val">${formatInr(totalStaffRevenue)}</div></div>
+  `;
 
-  // Pending Invites
-  const pendingInvites = state.staffInvites.filter((i) => i.status === "PENDING");
-  if (pendingInvites.length === 0) {
-    els.staffInvitesList.innerHTML = `<div class="empty-state">No pending staff invitations right now.</div>`;
-  } else {
-    els.staffInvitesList.innerHTML = pendingInvites
-      .map((inv) => `
-      <div class="row-card">
-        <div>
-          <div class="row-title">${esc(inv.staffName)} <span class="pill pill-primary mono">${esc(inv.staffCode)}</span></div>
-          <div class="row-sub">${esc(inv.staffEmail)} &middot; Code: <strong class="mono">${esc(inv.inviteCode)}</strong></div>
-        </div>
-        <button type="button" class="btn btn-secondary btn-sm" data-copy-code="${esc(inv.inviteCode)}">Copy Code</button>
-      </div>`)
-      .join("");
-
-    els.staffInvitesList.querySelectorAll("[data-copy-code]").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        try {
-          await navigator.clipboard.writeText(btn.dataset.copyCode);
-          showToast(`Activation Code ${btn.dataset.copyCode} copied!`);
-        } catch {
-          showToast("Clipboard blocked.", "error");
-        }
-      });
-    });
-  }
-
-  // Full Staff Sales Breakdown
-  const breakdown = computeStaffBreakdown(getFilteredSales());
-  if (breakdown.length === 0) {
-    els.fullStaffTbody.innerHTML = `<tr><td colspan="9" class="empty-state">No sales in selected date range.</td></tr>`;
-  } else {
-    els.fullStaffTbody.innerHTML = breakdown
-      .map((st) => `
-      <tr>
-        <td><strong>${esc(st.name)}</strong></td>
-        <td><span class="pill ${st.role === "OWNER" ? "pill-primary" : "pill-neutral"}">${esc(st.role)}</span></td>
-        <td class="mono">${st.bills}</td>
-        <td class="mono">${st.units}</td>
-        <td class="mono"><strong>${formatInr(st.salesTotal)}</strong></td>
-        <td class="mono">${formatInr(st.discountTotal)}</td>
-        <td class="mono">${formatInr(st.cashTotal)}</td>
-        <td class="mono">${formatInr(st.upiVerified)}</td>
-        <td class="mono">${formatInr(st.upiPending)}</td>
-      </tr>`)
-      .join("");
-  }
-}
-
-async function toggleStaffActive(memberId, nextActive, checkbox) {
-  const member = state.staffMembers.find((m) => m.id === memberId);
-  if (!member || !state.activeShop) return;
-  checkbox.disabled = true;
-  try {
-    await updateDoc(doc(db, "shopMembers", memberId), {
-      active: nextActive,
-      updatedAt: serverTimestamp(),
-    });
-    // Sync shops.memberUids so access revokes / restores immediately
-    const shopId = state.activeShop.shopId || state.activeShop.id;
-    const ownerUid = state.activeShop.ownerUid;
-    const staffUid = member.staffUid || "";
-    if (staffUid && staffUid !== ownerUid) {
-      const currentUids = Array.isArray(state.activeShop.memberUids)
-        ? state.activeShop.memberUids.filter(Boolean)
-        : [ownerUid];
-      const nextSet = new Set(currentUids);
-      nextSet.add(ownerUid);
-      if (nextActive) nextSet.add(staffUid);
-      else nextSet.delete(staffUid);
-      await updateDoc(doc(db, "shops", shopId), {
-        memberUids: Array.from(nextSet),
-        updatedAt: serverTimestamp(),
-      });
-    }
-    showToast(
-      nextActive
-        ? `${member.staffName} reactivated!`
-        : `${member.staffName} deactivated — access blocked immediately.`
+  const grid = $("staff-cards-grid");
+  const q = state.searchQuery.toLowerCase();
+  const filtered = staffOnly.filter((m) => {
+    if (!q) return true;
+    return (
+      String(m.name || "").toLowerCase().includes(q) ||
+      String(m.mobileNumber || "").toLowerCase().includes(q) ||
+      String(m.email || "").toLowerCase().includes(q) ||
+      String(m.staffCode || "").toLowerCase().includes(q)
     );
-  } catch (err) {
-    checkbox.checked = !nextActive;
-    showToast(`Failed to update staff: ${err.message}`, "error");
-  } finally {
-    checkbox.disabled = false;
-  }
-}
+  });
 
-function renderSalesLedger() {
-  let items = getFilteredSales();
-  if (state.salesFilter === "CASH") {
-    items = items.filter((s) => s.paymentMethod === "CASH");
-  } else if (state.salesFilter === "QR") {
-    items = items.filter((s) => s.paymentMethod === "QR");
-  } else if (state.salesFilter === "STAFF") {
-    items = items.filter((s) => s.staffRole === "STAFF" || s.staffUserId !== state.activeShop?.ownerUid);
-  }
-
-  if (state.salesSearch) {
-    const q = state.salesSearch;
-    items = items.filter(
-      (s) =>
-        (s.invoiceNumber || "").toLowerCase().includes(q) ||
-        (s.customerName || "").toLowerCase().includes(q) ||
-        (s.staffName || "").toLowerCase().includes(q)
-    );
-  }
-
-  if (items.length === 0) {
-    els.salesTbody.innerHTML = `<tr><td colspan="7" class="empty-state">No sales match your current filter.</td></tr>`;
+  if (filtered.length === 0) {
+    grid.innerHTML = `<div class="erp-card empty-mini" style="grid-column:1/-1">No staff members added yet. Add staff with their profile photo from the My Merchant Android app under Staff Management.</div>`;
     return;
   }
 
-  els.salesTbody.innerHTML = items
-    .map((s) => {
-      const netAmt = Math.max(0, (Number(s.finalTotal) || 0) - (Number(s.refundedAmount) || 0));
-      const isQr = s.paymentMethod === "QR";
-      const verified = isUpiVerified(s);
-      const paymentBadge = !isQr
-        ? `<span class="pill pill-success">CASH</span>`
-        : verified
-          ? `<span class="pill pill-success">UPI Verified</span>`
-          : `<span class="pill pill-warning">UPI Pending</span>`;
+  grid.innerHTML = filtered
+    .map((m) => {
+      const stats = computeStaffMetrics(m);
+      const isActive = m.isActive !== false;
+      const imgSrc = base64ToImgSrc(m.photoBase64);
+      const avatarInner = imgSrc ? `<img src="${imgSrc}" alt="${escapeHtml(m.name)}" />` : escapeHtml(initialsOf(m.name));
       return `
-      <tr>
-        <td>
-          <div class="row-title mono">${esc(s.invoiceNumber)}</div>
-          <div class="row-sub">${formatDateTime(toMillis(s.createdAt))} &middot; ${Number(s.itemCount || 0)} item(s)</div>
-        </td>
-        <td>${esc(s.customerName || "Walk-in")}</td>
-        <td>${esc(s.staffName || "Owner")} <span class="pill pill-neutral">${esc(s.staffRole || (s.staffUserId === state.activeShop?.ownerUid ? "OWNER" : "STAFF"))}</span></td>
-        <td class="mono">${s.totalDiscount > 0 ? `<span class="pill pill-warning">${formatInr(s.totalDiscount)}</span>` : "₹0"}</td>
-        <td class="mono"><strong>${formatInr(netAmt)}</strong></td>
-        <td>${paymentBadge}</td>
-        <td>
-          ${
-            isQr
-              ? verified
-                ? `<button type="button" class="btn btn-secondary btn-sm" data-revert-upi="${esc(s.id)}">Revert</button>`
-                : `<button type="button" class="btn btn-emerald btn-sm" data-verify-upi="${esc(s.id)}">Verify UPI</button>`
-              : `<span class="row-sub">—</span>`
-          }
-        </td>
-      </tr>`;
+        <article class="staff-card">
+          <div class="staff-card-head">
+            <div class="staff-photo-circle">${avatarInner}</div>
+            <div class="staff-card-meta">
+              <div class="staff-card-name">${escapeHtml(m.name || "Staff")}</div>
+              <div class="staff-card-sub">${escapeHtml(m.staffCode || "STAFF")} • ${escapeHtml(m.mobileNumber || "—")}</div>
+              <div class="staff-card-sub">${escapeHtml(m.email || "")}</div>
+            </div>
+            <span class="status-pill ${isActive ? "status-completed" : "status-neutral"}">${isActive ? "Active" : "Paused"}</span>
+          </div>
+
+          <div class="staff-metrics-grid">
+            <div class="staff-metric"><span>Total Sales</span><strong>${formatInr(stats.totalAmount)}</strong></div>
+            <div class="staff-metric"><span>Bills / Pcs</span><strong>${stats.billCount} / ${stats.itemsSold}</strong></div>
+            <div class="staff-metric"><span>Today</span><strong>${formatInr(stats.todayAmount)}</strong></div>
+          </div>
+
+          <div class="staff-card-actions">
+            <button type="button" class="btn-outline" data-view-staff="${escapeHtml(m.id)}">View Full Profile</button>
+            <button type="button" class="btn-outline" data-toggle-staff="${escapeHtml(m.id)}" data-next-active="${isActive ? "false" : "true"}">
+              ${isActive ? "Pause Access" : "Activate"}
+            </button>
+          </div>
+        </article>
+      `;
     })
     .join("");
-  bindUpiButtons(els.salesTbody);
+
+  grid.querySelectorAll("[data-view-staff]").forEach((btn) => {
+    btn.addEventListener("click", () => openStaffDetailModal(btn.dataset.viewStaff));
+  });
+
+  grid.querySelectorAll("[data-toggle-staff]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const memberId = btn.dataset.toggleStaff;
+      const nextActive = btn.dataset.nextActive === "true";
+      try {
+        await updateDoc(doc(db, "shopMembers", memberId), { isActive: nextActive });
+        showToast(nextActive ? "Staff access activated" : "Staff access paused");
+      } catch (err) {
+        showToast(err?.message || "Could not update staff access", true);
+      }
+    });
+  });
 }
 
-function renderInventoryAndExpenses() {
-  const totalUnits = state.variants.reduce((acc, v) => acc + Math.max(0, Number(v.quantity) || 0), 0);
-  const costVal = state.variants.reduce(
-    (acc, v) => acc + Math.max(0, Number(v.quantity) || 0) * (Number(v.weightedAvgCost) || Number(v.purchasePrice) || 0),
-    0
-  );
-  const retailVal = state.variants.reduce(
-    (acc, v) => acc + Math.max(0, Number(v.quantity) || 0) * (Number(v.sellingPrice) || 0),
-    0
-  );
-  const lowCount = state.variants.filter((v) => (Number(v.quantity) || 0) <= (Number(v.lowStockThreshold) || 3)).length;
-  const expenses = getFilteredExpenses();
-  const expenseSum = expenses.reduce((acc, e) => acc + (Number(e.amount) || 0), 0);
-
-  els.invTotalUnits.textContent = String(totalUnits);
-  els.invVariantCount.textContent = `${state.variants.length} active variants`;
-  els.invCostVal.textContent = formatInr(costVal);
-  els.invRetailVal.textContent = `Retail Value: ${formatInr(retailVal)}`;
-  els.invLowCount.textContent = String(lowCount);
-  els.invExpenseTotal.textContent = `Period Expenses: ${formatInr(expenseSum)}`;
-
-  let variants = state.variants;
-  if (state.invSearch) {
-    const q = state.invSearch;
-    variants = variants.filter(
-      (v) =>
-        (v.productName || "").toLowerCase().includes(q) ||
-        (v.sku || "").toLowerCase().includes(q) ||
-        (v.barcode || "").toLowerCase().includes(q) ||
-        (v.colour || "").toLowerCase().includes(q) ||
-        (v.size || "").toLowerCase().includes(q)
+// ============================================================================
+// TAB 7: CUSTOMERS
+// ============================================================================
+function renderCustomersTab() {
+  const q = state.searchQuery.toLowerCase();
+  const list = state.customers.filter((c) => {
+    if (!q) return true;
+    return (
+      String(c.name || "").toLowerCase().includes(q) ||
+      String(c.mobileNumber || "").toLowerCase().includes(q)
     );
+  });
+
+  const tbody = $("customers-table-body");
+  if (list.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="5" class="empty-cell">No customers saved yet.</td></tr>`;
+    return;
   }
 
-  if (variants.length === 0) {
-    els.inventoryTbody.innerHTML = `<tr><td colspan="6" class="empty-state">No matching inventory variants found.</td></tr>`;
-  } else {
-    els.inventoryTbody.innerHTML = variants
-      .slice(0, 150)
-      .map((v) => {
-        const qty = Number(v.quantity) || 0;
-        const cost = Number(v.weightedAvgCost) || Number(v.purchasePrice) || 0;
-        const sell = Number(v.sellingPrice) || 0;
-        const qtyPill =
-          qty <= 0 ? "pill-danger" : qty <= (Number(v.lowStockThreshold) || 3) ? "pill-warning" : "pill-success";
-        return `
+  tbody.innerHTML = list
+    .map((c) => {
+      const cSales = state.sales.filter(
+        (s) => s.status !== "REFUNDED" && ((c.id && s.customerId === c.id) || (c.mobileNumber && s.customerMobile === c.mobileNumber))
+      );
+      const totalSpend = cSales.reduce((a, s) => a + (Number(s.finalTotal) || 0), 0);
+      const lastMs = cSales.length ? toMillis(cSales[0].createdAt) : toMillis(c.createdAt);
+      return `
         <tr>
-          <td>
-            <div class="row-title">${esc(v.productName)}</div>
-            <div class="row-sub">${esc(v.category || "")} &middot; ${esc(v.colour)} / ${esc(v.size)}</div>
-          </td>
-          <td class="mono">${esc(v.sku)}<div class="row-sub">${esc(v.barcode || "")}</div></td>
-          <td><span class="pill ${qtyPill} mono">${qty}</span></td>
-          <td class="mono">${formatInr(cost)}</td>
-          <td class="mono"><strong>${formatInr(sell)}</strong></td>
-          <td class="mono">${formatInr(Math.max(0, qty) * cost)}</td>
-        </tr>`;
-      })
-      .join("");
+          <td><strong>${escapeHtml(c.name || "Customer")}</strong></td>
+          <td class="mono">${escapeHtml(c.mobileNumber || "—")}</td>
+          <td>${formatNumber(cSales.length)}</td>
+          <td><strong>${formatInr(totalSpend)}</strong></td>
+          <td>${formatDateShort(lastMs)}</td>
+        </tr>
+      `;
+    })
+    .join("");
+}
+
+// ============================================================================
+// TAB 8: SUPPLIERS
+// ============================================================================
+function renderSuppliersTab() {
+  const q = state.searchQuery.toLowerCase();
+  const list = state.suppliers.filter((s) => {
+    if (!q) return true;
+    return (
+      String(s.name || "").toLowerCase().includes(q) ||
+      String(s.mobileNumber || "").toLowerCase().includes(q) ||
+      String(s.city || "").toLowerCase().includes(q)
+    );
+  });
+
+  const tbody = $("suppliers-table-body");
+  if (list.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="6" class="empty-cell">No suppliers added yet.</td></tr>`;
+    return;
   }
 
-  if (expenses.length === 0) {
-    els.expensesList.innerHTML = `<div class="empty-state">No expenses recorded in this date range.</div>`;
-  } else {
-    els.expensesList.innerHTML = expenses
-      .map((e) => `
-      <div class="row-card">
-        <div>
-          <div class="row-title">${esc(e.title)} <span class="pill pill-neutral">${esc(e.category)}</span></div>
-          <div class="row-sub">${formatDateShort(Number(e.expenseDateMillis || 0) || toMillis(e.createdAt))} &middot; ${esc(e.paymentMethod || "CASH")}${e.notes ? ` &middot; ${esc(e.notes)}` : ""}</div>
-        </div>
-        <div class="row-title mono">${formatInr(e.amount)}</div>
-      </div>`)
-      .join("");
-  }
+  tbody.innerHTML = list
+    .map((sup) => {
+      const supPurchases = state.purchases.filter((p) => p.supplierId === sup.id || p.supplierName === sup.name);
+      const totalPurchased = supPurchases.reduce((a, p) => a + (Number(p.totalCost) || 0), 0);
+      return `
+        <tr>
+          <td><strong>${escapeHtml(sup.name || "Supplier")}</strong></td>
+          <td class="mono">${escapeHtml(sup.mobileNumber || "—")}</td>
+          <td>${escapeHtml(sup.city || "—")}</td>
+          <td class="mono">${escapeHtml(sup.gstin || "—")}</td>
+          <td>${formatNumber(supPurchases.length)}</td>
+          <td><strong>${formatInr(totalPurchased)}</strong></td>
+        </tr>
+      `;
+    })
+    .join("");
 }
+
+// ============================================================================
+// TAB 9: REPORTS
+// ============================================================================
+function renderReportsTab() {
+  const r = state.reportsRange;
+  const salesInRange = state.sales.filter((s) => isRangeMatch(toMillis(s.createdAt), r));
+  const completed = salesInRange.filter((s) => s.status !== "REFUNDED");
+  const refunded = salesInRange.filter((s) => s.status === "REFUNDED");
+  const expensesInRange = state.expenses.filter((e) => isRangeMatch(toMillis(e.createdAt), r));
+
+  const netRev = completed.reduce((a, s) => a + (Number(s.finalTotal) || 0), 0);
+  const upiRev = completed.filter((s) => s.paymentMethod === "QR").reduce((a, s) => a + (Number(s.finalTotal) || 0), 0);
+  const cashRev = completed.filter((s) => s.paymentMethod !== "QR").reduce((a, s) => a + (Number(s.finalTotal) || 0), 0);
+  const discounts = completed.reduce((a, s) => a + Math.max(0, Number(s.totalDiscount) || 0), 0);
+  const refundsAmt = refunded.reduce((a, s) => a + (Number(s.finalTotal) || 0), 0);
+  const expensesAmt = expensesInRange.reduce((a, e) => a + (Number(e.amount) || 0), 0);
+
+  const validIds = new Set(completed.map((s) => s.id));
+  const cogs = state.saleItems
+    .filter((i) => validIds.has(i.saleId))
+    .reduce((a, i) => a + (Number(i.purchasePriceAtSale) || 0) * (Number(i.quantity) || 0), 0);
+  const estProfit = netRev - cogs - expensesAmt;
+
+  $("reports-kpi-grid").innerHTML = `
+    <div class="mini-kpi-card"><div class="mini-kpi-label">Net Revenue</div><div class="mini-kpi-val" style="color:var(--brand-primary)">${formatInr(netRev)}</div></div>
+    <div class="mini-kpi-card"><div class="mini-kpi-label">UPI / Cash Split</div><div class="mini-kpi-val">${formatInr(upiRev)} / ${formatInr(cashRev)}</div></div>
+    <div class="mini-kpi-card"><div class="mini-kpi-label">Expenses</div><div class="mini-kpi-val">${formatInr(expensesAmt)}</div></div>
+    <div class="mini-kpi-card"><div class="mini-kpi-label">Bargain Discounts</div><div class="mini-kpi-val">${formatInr(discounts)}</div></div>
+    <div class="mini-kpi-card"><div class="mini-kpi-label">Refunds</div><div class="mini-kpi-val">${formatInr(refundsAmt)}</div></div>
+    <div class="mini-kpi-card"><div class="mini-kpi-label">Estimated Net Profit</div><div class="mini-kpi-val" style="color:${estProfit >= 0 ? "var(--brand-primary)" : "var(--danger-text)"}">${formatInr(estProfit)}</div></div>
+  `;
+
+  // Staff leaderboard in selected range
+  const staffMap = new Map();
+  completed.forEach((s) => {
+    const label = s.staffName || state.activeShop?.ownerName || "Owner";
+    const row = staffMap.get(label) || { name: label, bills: 0, cash: 0, upi: 0, total: 0 };
+    row.bills += 1;
+    const amt = Number(s.finalTotal) || 0;
+    row.total += amt;
+    if (s.paymentMethod === "QR") row.upi += amt;
+    else row.cash += amt;
+    staffMap.set(label, row);
+  });
+  const leaderboard = Array.from(staffMap.values()).sort((a, b) => b.total - a.total);
+  $("reports-staff-body").innerHTML =
+    leaderboard.length === 0
+      ? `<tr><td colspan="5" class="empty-cell">No sales in this period.</td></tr>`
+      : leaderboard
+          .map(
+            (r) => `
+          <tr>
+            <td><strong>${escapeHtml(r.name)}</strong></td>
+            <td>${r.bills}</td>
+            <td>${formatInr(r.cash)}</td>
+            <td>${formatInr(r.upi)}</td>
+            <td><strong>${formatInr(r.total)}</strong></td>
+          </tr>
+        `
+          )
+          .join("");
+
+  $("reports-expenses-body").innerHTML =
+    expensesInRange.length === 0
+      ? `<tr><td colspan="5" class="empty-cell">No expenses logged in this period.</td></tr>`
+      : expensesInRange
+          .slice(0, 20)
+          .map(
+            (e) => `
+          <tr>
+            <td>${formatDateShort(toMillis(e.createdAt))}</td>
+            <td>${escapeHtml(e.category || "General")}</td>
+            <td>${escapeHtml(e.title || "—")}</td>
+            <td>${escapeHtml(e.paymentMethod || "Cash")}</td>
+            <td><strong>${formatInr(e.amount)}</strong></td>
+          </tr>
+        `
+          )
+          .join("");
+}
+
+// ============================================================================
+// TAB 10: SETTINGS
+// ============================================================================
+function renderSettingsTab() {
+  const shop = state.activeShop || {};
+  const logoSrc = base64ToImgSrc(shop.logoBase64);
+  $("settings-content-grid").innerHTML = `
+    <section class="erp-card">
+      <div class="card-header compact">
+        <h2 class="card-title-upper">SHOP IDENTITY</h2>
+      </div>
+      <div style="display:flex;align-items:center;gap:14px;margin-bottom:18px">
+        <div class="top-prod-thumb" style="width:56px;height:56px;border-radius:14px">
+          ${logoSrc ? `<img src="${logoSrc}" alt="Shop Logo" />` : `<img src="./my-merchant-logo.png" alt="My Merchant" />`}
+        </div>
+        <div>
+          <div style="font-weight:800;font-size:1.1rem">${escapeHtml(shop.shopName || "My Merchant Store")}</div>
+          <div style="font-size:0.82rem;color:var(--text-secondary)">${escapeHtml(shop.shopType || "Retail Business")}</div>
+        </div>
+      </div>
+      <div class="kv-list">
+        <div class="kv-row"><span class="kv-label">Owner Name</span><span class="kv-val">${escapeHtml(shop.ownerName || "—")}</span></div>
+        <div class="kv-row"><span class="kv-label">Mobile Number</span><span class="kv-val mono">${escapeHtml(shop.mobileNumber || "—")}</span></div>
+        <div class="kv-row"><span class="kv-label">Address</span><span class="kv-val">${escapeHtml(shop.address || "—")}</span></div>
+        <div class="kv-row"><span class="kv-label">GSTIN</span><span class="kv-val mono">${escapeHtml(shop.gstin || "Not Set")}</span></div>
+      </div>
+    </section>
+
+    <section class="erp-card">
+      <div class="card-header compact">
+        <h2 class="card-title-upper">OPERATIONS &amp; BILLING</h2>
+      </div>
+      <div class="kv-list">
+        <div class="kv-row"><span class="kv-label">Customer UPI Label</span><span class="kv-val">${escapeHtml(shop.shopUpiLabel || "Configured in App")}</span></div>
+        <div class="kv-row"><span class="kv-label">Low Stock Alert Threshold</span><span class="kv-val">${formatNumber(shop.lowStockDefaultThreshold || 5)} units</span></div>
+        <div class="kv-row"><span class="kv-label">Staff Access</span><span class="kv-val">${shop.staffEnabled === false ? "Paused" : "Active"}</span></div>
+        <div class="kv-row"><span class="kv-label">Next Invoice Sequence</span><span class="kv-val mono">#${formatNumber(shop.nextInvoiceSeq || 1)}</span></div>
+        <div class="kv-row"><span class="kv-label">Platform</span><span class="kv-val">My Merchant • Powered By Sarfu Tech</span></div>
+      </div>
+    </section>
+  `;
+}
+
+// ============================================================================
+// TAB 11: SUBSCRIPTION
+// ============================================================================
+function renderSubscriptionTab() {
+  const sub = state.subscription || {};
+  const cfg = state.appConfig || {};
+  const now = Date.now();
+  const paidExp = Number(sub.paidExpiryMillis) || 0;
+  const trialExp = Number(sub.trialExpiryMillis) || 0;
+  const activeExp = Math.max(paidExp, trialExp);
+  const daysLeft = activeExp > now ? Math.ceil((activeExp - now) / 86400000) : 0;
+  const isPaid = paidExp > now;
+  const statusLabel = isPaid ? "Pro Active" : trialExp > now ? "Free Trial Active" : "Renewal Needed";
+
+  const mPrice = cfg.planPriceInr || 299;
+  const hPrice = cfg.halfYearlyPriceInr || 1699;
+  const yPrice = cfg.yearlyPriceInr || 2999;
+
+  const reqRows =
+    state.subscriptionRequests.length === 0
+      ? `<tr><td colspan="5" class="empty-cell">No renewal requests submitted yet.</td></tr>`
+      : state.subscriptionRequests
+          .map((r) => {
+            const st = String(r.status || "PENDING").toUpperCase();
+            const cls = st === "APPROVED" ? "status-completed" : st === "REJECTED" ? "status-danger" : "status-warning";
+            return `
+              <tr>
+                <td>${formatDateShort(toMillis(r.createdAt))}</td>
+                <td>${escapeHtml(r.planLabel || "Plan Renewal")}</td>
+                <td class="mono">${escapeHtml(r.utrNumber || "—")}</td>
+                <td><strong>${formatInr(r.amountInr)}</strong></td>
+                <td><span class="status-pill ${cls}">${escapeHtml(st)}</span></td>
+              </tr>
+            `;
+          })
+          .join("");
+
+  $("subscription-content-wrap").innerHTML = `
+    <div class="sub-hero-banner">
+      <div>
+        <div style="font-size:0.75rem;font-weight:800;letter-spacing:0.08em;opacity:0.9">MY MERCHANT PRO</div>
+        <h2>${statusLabel}</h2>
+        <p>${activeExp > 0 ? `Valid until ${formatDateShort(activeExp)} (${daysLeft} days remaining)` : "Manage or renew your plan anytime from the My Merchant Android app."}</p>
+      </div>
+      <div style="text-align:right">
+        <div style="font-size:0.8rem;opacity:0.85">Powered By</div>
+        <strong style="font-size:1.1rem">Sarfu Tech</strong>
+      </div>
+    </div>
+
+    <div class="plan-tiers-grid">
+      <div class="plan-tier-card">
+        <div class="kpi-label">Monthly Plan</div>
+        <div class="plan-price">${formatInr(mPrice)}</div>
+        <div class="page-sub">30 Days • Full POS, Staff &amp; Web Dashboard</div>
+      </div>
+      <div class="plan-tier-card">
+        <div class="kpi-label">Half Yearly Plan</div>
+        <div class="plan-price">${formatInr(hPrice)}</div>
+        <div class="page-sub">180 Days • Priority Support &amp; Full Cloud Sync</div>
+      </div>
+      <div class="plan-tier-card featured">
+        <div class="kpi-label" style="color:var(--brand-primary);font-weight:700">Yearly Plan • Best Value</div>
+        <div class="plan-price">${formatInr(yPrice)}</div>
+        <div class="page-sub">365 Days • Maximum Annual Savings</div>
+      </div>
+    </div>
+
+    <section class="erp-card" style="margin-top:18px">
+      <div class="card-header compact">
+        <h2 class="card-title-upper">RENEWAL HISTORY</h2>
+      </div>
+      <div class="table-scroll">
+        <table class="erp-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Plan</th>
+              <th>UTR Reference</th>
+              <th>Amount</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>${reqRows}</tbody>
+        </table>
+      </div>
+    </section>
+  `;
+}
+
+// ============================================================================
+// MODALS (Invoice Details, Staff Detailed Profile, Stock Alerts)
+// ============================================================================
+function openModal(title, bodyHtml) {
+  $("detail-modal-title").textContent = title;
+  $("detail-modal-body").innerHTML = bodyHtml;
+  $("detail-modal-backdrop").classList.remove("hidden");
+}
+
+function closeModal() {
+  $("detail-modal-backdrop").classList.add("hidden");
+}
+
+function openSaleDetailModal(saleId) {
+  const sale = state.sales.find((s) => s.id === saleId);
+  if (!sale) return;
+  const items = state.saleItems.filter((i) => i.saleId === saleId);
+  const methodLabel = sale.paymentMethod === "QR" ? "UPI (Received)" : "Cash";
+
+  const rows =
+    items.length === 0
+      ? `<tr><td colspan="4" class="empty-cell">No itemized lines stored.</td></tr>`
+      : items
+          .map(
+            (i) => `
+          <tr>
+            <td><strong>${escapeHtml(i.productName || "Item")}</strong> <span style="color:var(--text-muted)">${escapeHtml([i.size, i.colour].filter(Boolean).join("/"))}</span></td>
+            <td>${formatNumber(i.quantity)}</td>
+            <td>${formatInr(i.unitPrice)}</td>
+            <td><strong>${formatInr(i.lineTotal)}</strong></td>
+          </tr>
+        `
+          )
+          .join("");
+
+  openModal(
+    `Invoice ${sale.invoiceNumber || sale.id}`,
+    `
+      <div class="kv-list">
+        <div class="kv-row"><span class="kv-label">Date &amp; Time</span><span class="kv-val">${formatDateTime(toMillis(sale.createdAt))}</span></div>
+        <div class="kv-row"><span class="kv-label">Billed By</span><span class="kv-val">${escapeHtml(sale.staffName || state.activeShop?.ownerName || "Owner")} (${escapeHtml(sale.staffRole || "OWNER")})</span></div>
+        <div class="kv-row"><span class="kv-label">Customer</span><span class="kv-val">${escapeHtml(sale.customerName || "Walk-in")} ${sale.customerMobile ? `(${escapeHtml(sale.customerMobile)})` : ""}</span></div>
+        <div class="kv-row"><span class="kv-label">Payment Method</span><span class="kv-val">${methodLabel}</span></div>
+        <div class="kv-row"><span class="kv-label">Bargain Discount</span><span class="kv-val">${Number(sale.totalDiscount) > 0 ? "-" + formatInr(sale.totalDiscount) : "₹0"}</span></div>
+        <div class="kv-row"><span class="kv-label">Grand Total</span><span class="kv-val" style="color:var(--brand-primary);font-size:1.05rem">${formatInr(sale.finalTotal)}</span></div>
+      </div>
+      <div class="table-scroll">
+        <table class="erp-table">
+          <thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th>Total</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    `
+  );
+}
+
+function openStaffDetailModal(memberId) {
+  const m = state.staffMembers.find((x) => x.id === memberId);
+  if (!m) return;
+  const stats = computeStaffMetrics(m);
+  const imgSrc = base64ToImgSrc(m.photoBase64);
+  const avatarInner = imgSrc ? `<img src="${imgSrc}" alt="${escapeHtml(m.name)}" />` : escapeHtml(initialsOf(m.name));
+  const recentRows =
+    stats.sales.length === 0
+      ? `<tr><td colspan="4" class="empty-cell">No sales recorded by this staff member yet.</td></tr>`
+      : stats.sales
+          .slice(0, 15)
+          .map(
+            (s) => `
+          <tr>
+            <td>${formatDateShort(toMillis(s.createdAt))}</td>
+            <td class="mono">${escapeHtml(s.invoiceNumber || s.id)}</td>
+            <td>${s.paymentMethod === "QR" ? "UPI" : "Cash"}</td>
+            <td><strong>${formatInr(s.finalTotal)}</strong></td>
+          </tr>
+        `
+          )
+          .join("");
+
+  openModal(
+    `Staff Profile — ${m.name || "Staff"}`,
+    `
+      <div style="display:flex;align-items:center;gap:14px">
+        <div class="staff-photo-circle" style="width:64px;height:64px">${avatarInner}</div>
+        <div>
+          <div style="font-weight:800;font-size:1.1rem">${escapeHtml(m.name || "Staff")}</div>
+          <div style="font-size:0.84rem;color:var(--text-secondary)">ID: ${escapeHtml(m.staffCode || "—")} • ${escapeHtml(m.mobileNumber || "—")}</div>
+          <div style="font-size:0.82rem;color:var(--text-muted)">${escapeHtml(m.email || "—")}</div>
+        </div>
+      </div>
+      <div class="mini-kpi-row">
+        <div class="mini-kpi-card"><div class="mini-kpi-label">Total Sales</div><div class="mini-kpi-val">${formatInr(stats.totalAmount)}</div></div>
+        <div class="mini-kpi-card"><div class="mini-kpi-label">Bills / Units</div><div class="mini-kpi-val">${stats.billCount} / ${stats.itemsSold}</div></div>
+        <div class="mini-kpi-card"><div class="mini-kpi-label">Today / Month</div><div class="mini-kpi-val">${formatInr(stats.todayAmount)} / ${formatInr(stats.monthAmount)}</div></div>
+        <div class="mini-kpi-card"><div class="mini-kpi-label">Cash / UPI</div><div class="mini-kpi-val">${formatInr(stats.cashAmount)} / ${formatInr(stats.upiAmount)}</div></div>
+      </div>
+      <div class="table-scroll">
+        <table class="erp-table">
+          <thead><tr><th>Date</th><th>Bill #</th><th>Method</th><th>Amount</th></tr></thead>
+          <tbody>${recentRows}</tbody>
+        </table>
+      </div>
+    `
+  );
+}
+
+function openStockAlertsModal() {
+  const defaultThresh = Number(state.activeShop?.lowStockDefaultThreshold) || 5;
+  const alerts = state.variants
+    .filter((v) => v.isActive !== false && (Number(v.quantity) || 0) <= (Number(v.lowStockThreshold) || defaultThresh))
+    .sort((a, b) => (Number(a.quantity) || 0) - (Number(b.quantity) || 0));
+
+  const body =
+    alerts.length === 0
+      ? `<div class="empty-mini">All stock levels are healthy! No low-stock or out-of-stock alerts right now.</div>`
+      : `
+        <div class="table-scroll">
+          <table class="erp-table">
+            <thead><tr><th>Product</th><th>Variant</th><th>Qty Left</th><th>Status</th></tr></thead>
+            <tbody>
+              ${alerts
+                .slice(0, 30)
+                .map((v) => {
+                  const qty = Number(v.quantity) || 0;
+                  return `
+                    <tr>
+                      <td><strong>${escapeHtml(v.productName || "Item")}</strong></td>
+                      <td>${escapeHtml([v.size, v.colour].filter(Boolean).join(" / "))}</td>
+                      <td><strong>${qty}</strong></td>
+                      <td>${qty <= 0 ? `<span class="status-pill status-danger">Out of Stock</span>` : `<span class="status-pill status-warning">Low Stock</span>`}</td>
+                    </tr>
+                  `;
+                })
+                .join("")}
+            </tbody>
+          </table>
+        </div>
+      `;
+  openModal(`Stock Alerts (${alerts.length})`, body);
+}
+
+// ============================================================================
+// CSV EXPORT
+// ============================================================================
+function exportSalesCsv() {
+  if (state.sales.length === 0) {
+    showToast("No sales data available to export", true);
+    return;
+  }
+  const headers = ["Date", "Bill Number", "Staff Name", "Customer", "Payment Method", "Items", "Discount", "Amount", "Status"];
+  const rows = state.sales.map((s) => [
+    formatDateTime(toMillis(s.createdAt)),
+    s.invoiceNumber || s.id,
+    s.staffName || state.activeShop?.ownerName || "Owner",
+    s.customerName || "Walk-in",
+    s.paymentMethod === "QR" ? "UPI" : "Cash",
+    s.itemCount || 0,
+    s.totalDiscount || 0,
+    s.finalTotal || 0,
+    s.status || "COMPLETED",
+  ]);
+  const csv = [headers, ...rows]
+    .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))
+    .join("\n");
+
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `my-merchant-sales-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast("Sales CSV exported!");
+}
+
+// ============================================================================
+// EVENT BINDINGS
+// ============================================================================
+$("owner-google-signin-btn").addEventListener("click", handleOwnerSignIn);
+$("blocked-signout-btn").addEventListener("click", handleSignOut);
+$("signout-btn").addEventListener("click", handleSignOut);
+
+document.querySelectorAll(".nav-link[data-tab]").forEach((btn) => {
+  btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+});
+
+document.querySelectorAll("[data-jump-tab]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    $("owner-dropdown").classList.add("hidden");
+    switchTab(btn.dataset.jumpTab);
+  });
+});
+
+$("open-sidebar-btn").addEventListener("click", () => {
+  $("erp-sidebar").classList.add("open");
+  $("sidebar-backdrop").classList.remove("hidden");
+});
+$("close-sidebar-btn").addEventListener("click", closeMobileSidebar);
+$("sidebar-backdrop").addEventListener("click", closeMobileSidebar);
+
+$("owner-profile-btn").addEventListener("click", (e) => {
+  e.stopPropagation();
+  $("owner-dropdown").classList.toggle("hidden");
+});
+document.addEventListener("click", () => $("owner-dropdown").classList.add("hidden"));
+
+$("shop-selector").addEventListener("change", (e) => {
+  const selected = state.ownedShops.find((s) => (s.shopId || s.id) === e.target.value);
+  if (selected) {
+    attachShopListeners(selected);
+    showToast(`Switched to ${selected.shopName || "Shop"}`);
+  }
+});
+
+$("global-search-input").addEventListener("input", (e) => {
+  state.searchQuery = (e.target.value || "").trim();
+  renderActiveView();
+});
+
+$("chart-range-tabs").addEventListener("click", (e) => {
+  const btn = e.target.closest(".seg-btn");
+  if (!btn) return;
+  state.chartRange = btn.dataset.range;
+  $("chart-range-tabs").querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b === btn));
+  renderDashboard();
+});
+
+$("inventory-filter-pills").addEventListener("click", (e) => {
+  const btn = e.target.closest(".pill-filter");
+  if (!btn) return;
+  state.inventoryFilter = btn.dataset.invFilter;
+  $("inventory-filter-pills").querySelectorAll(".pill-filter").forEach((b) => b.classList.toggle("active", b === btn));
+  renderInventoryTab();
+});
+
+$("reports-range-pills").addEventListener("click", (e) => {
+  const btn = e.target.closest(".pill-filter");
+  if (!btn) return;
+  state.reportsRange = btn.dataset.repRange;
+  $("reports-range-pills").querySelectorAll(".pill-filter").forEach((b) => b.classList.toggle("active", b === btn));
+  renderReportsTab();
+});
+
+$("sales-payment-filter").addEventListener("change", (e) => {
+  state.salesPaymentFilter = e.target.value;
+  renderSalesTab();
+});
+
+$("products-category-filter").addEventListener("change", (e) => {
+  state.productsCategoryFilter = e.target.value;
+  renderProductsTab();
+});
+
+$("inv-alert-box-btn").addEventListener("click", () => {
+  state.inventoryFilter = "LOW";
+  $("inventory-filter-pills").querySelectorAll(".pill-filter").forEach((b) => b.classList.toggle("active", b.dataset.invFilter === "LOW"));
+  switchTab("inventory");
+});
+
+$("notif-bell-btn").addEventListener("click", openStockAlertsModal);
+$("quick-sales-btn").addEventListener("click", () => switchTab("sales"));
+$("quick-export-btn").addEventListener("click", exportSalesCsv);
+$("quick-inventory-btn").addEventListener("click", () => switchTab("inventory"));
+$("quick-settings-btn").addEventListener("click", () => switchTab("settings"));
+$("export-sales-csv-btn").addEventListener("click", exportSalesCsv);
+$("reports-export-btn").addEventListener("click", exportSalesCsv);
+
+$("detail-modal-close").addEventListener("click", closeModal);
+$("detail-modal-backdrop").addEventListener("click", (e) => {
+  if (e.target === $("detail-modal-backdrop")) closeModal();
+});
