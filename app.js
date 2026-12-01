@@ -35,8 +35,8 @@ const MAX_QR_BASE64_LEN = 340_000; // Safely below 450,000 firestore.rules cap
 const MAX_ICON_BASE64_LEN = 160_000; // Safely below 220,000 firestore.rules cap
 const VASTRAOS_TABS = new Set(["overview", "approvals", "billing", "shops", "system"]);
 
-// Initialize Firebase App + Named Firestore Database
-const firebaseApp = initializeApp(FIREBASE_CONFIG);
+// Initialize dedicated named Firebase App so Owner Web Dashboard logins on the same origin never disturb Admin Auth
+const firebaseApp = initializeApp(FIREBASE_CONFIG, "sarfu-tech-admin-console");
 const auth = getAuth(firebaseApp);
 const db = getFirestore(firebaseApp, FIRESTORE_DATABASE_ID);
 const googleProvider = new GoogleAuthProvider();
