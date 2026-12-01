@@ -365,7 +365,7 @@ function formatFirestoreError(err) {
     return "Firebase Spark daily free write quota was reached earlier. It automatically resets daily at 1:30 PM IST (link-based APK publishing now uses almost 0 quota).";
   }
   if (code.includes("permission-denied") || /missing or insufficient permissions/i.test(msg)) {
-    return "Permission denied — please sign out & sign back in with your authorized Sarfu Techno admin account.";
+    return "Permission denied — please sign out & sign back in with your authorized Sarfu Tech admin account.";
   }
   if (code.includes("unavailable") || /network|offline/i.test(msg)) {
     return "Network unavailable — check your internet connection and try again.";
@@ -503,13 +503,13 @@ document.querySelectorAll(".theme-toggle-btn").forEach((btn) => {
 // ============================================================================
 
 const TAB_TITLES = {
-  hub: "SHOPBOARD Hub",
+  hub: "Sarfu Tech Hub",
   releases: "App & Game Releases",
-  overview: "SHOPBOARD Overview",
-  approvals: "SHOPBOARD UTR Approvals",
-  billing: "SHOPBOARD Billing & Trial",
-  shops: "SHOPBOARD All Shops",
-  system: "SHOPBOARD System & Updates",
+  overview: "My Merchant Overview",
+  approvals: "My Merchant UTR Approvals",
+  billing: "My Merchant Billing & Trial",
+  shops: "My Merchant All Shops",
+  system: "My Merchant System & Updates",
 };
 
 function syncMainViewVisibility() {
@@ -759,7 +759,7 @@ function categoryLabel(cat) {
 }
 
 function slotLabel(slot) {
-  if (slot === "VASTRAOS") return "SHOPBOARD";
+  if (slot === "VASTRAOS") return "My Merchant";
   if (slot === "GAMES") return "Sarfu Games";
   return "Sarfu Apps";
 }
@@ -797,7 +797,7 @@ function renderPublicStorefront() {
   if (items.length === 0) {
     els.publicReleasesGrid.innerHTML = `<div class="panel empty-state" style="grid-column:1/-1">${
       published.length === 0
-        ? "No official releases published yet. Check back shortly for the latest SHOPBOARD &amp; Sarfu Techno APK updates."
+        ? "No official releases published yet. Check back shortly for the latest My Merchant &amp; Sarfu Tech APK updates."
         : "No apps or games match your search filter."
     }</div>`;
     return;
@@ -836,7 +836,7 @@ function renderPublicStorefront() {
         </div>
 
         <div class="store-card-notes">${escapeHtml(
-          rel.releaseNotes || "Official latest verified Android APK release by Sarfu Techno."
+          rel.releaseNotes || "Official latest verified Android APK release by Sarfu Tech."
         )}</div>
 
         <div class="store-card-meta">
@@ -865,7 +865,7 @@ function renderPublicStorefront() {
 startPublicReleasesListener();
 
 // ============================================================================
-// Authentication (Strictly Verified Owner — Publicly Labeled "Sarfu Techno")
+// Authentication (Strictly Verified Owner — Publicly Labeled "Sarfu Tech")
 // ============================================================================
 
 function showAuthError(msg) {
@@ -922,7 +922,7 @@ els.signoutBtn.addEventListener("click", async () => {
   stopAdminListeners();
   state.viewingStorefront = false;
   await signOut(auth);
-  showToast("Signed out of SHOPBOARD Admin safely.");
+  showToast("Signed out of Sarfu Tech Admin safely.");
 });
 
 getRedirectResult(auth).catch((err) => {
@@ -953,7 +953,7 @@ onAuthStateChanged(auth, async (user) => {
     syncMainViewVisibility();
     openModal("admin-login-modal");
     showAuthError(
-      `Access denied. Only the authorized ${AUTHORIZED_ADMIN_LABEL} owner account can enter SHOPBOARD Admin.`
+      `Access denied. Only the authorized ${AUTHORIZED_ADMIN_LABEL} owner account can enter Sarfu Tech Admin.`
     );
     return;
   }
@@ -1132,7 +1132,7 @@ function renderHub() {
   els.hubTotalEarnings.textContent = formatInr(m.totalRevenue);
   els.hubEarningsSub.textContent = `${m.approvedReqs.length} approved renewal${
     m.approvedReqs.length === 1 ? "" : "s"
-  } across SHOPBOARD`;
+  } across My Merchant`;
   els.hubMetricPending.textContent = String(m.pendingReqs.length);
   els.hubMetricPaid.textContent = String(m.activePaid);
   els.hubMetricTrial.textContent = String(m.activeTrial);
@@ -1499,7 +1499,7 @@ async function approveUtrRequest(req, note, btn) {
         ownerUid: req.ownerUid,
         memberUids,
         type: "SUBSCRIPTION_APPROVED",
-        title: "SHOPBOARD Plan Activated!",
+        title: "My Merchant Plan Activated!",
         message: `Your payment (UTR ${req.utrNumber}) is verified. ${reqPlanLabel} plan active until ${approvedUntilLabel}.`.slice(
           0,
           400
@@ -1648,8 +1648,8 @@ function syncFormIndicators() {
 }
 
 function updateBillingPreview() {
-  const upiId = els.cfgUpiId.value.trim() || "shopboard.billing@upi";
-  const upiName = els.cfgUpiName.value.trim() || "SHOPBOARD Software Technologies";
+  const upiId = els.cfgUpiId.value.trim() || "mymerchant.billing@upi";
+  const upiName = els.cfgUpiName.value.trim() || "My Merchant • Sarfu Tech";
   const price = Math.max(1, Math.round(Number(els.cfgPlanPrice.value) || 299));
   const halfYearlyPrice = Math.max(1, Math.round(Number(els.cfgHalfYearlyPrice?.value) || 1699));
   const yearlyPrice = Math.max(1, Math.round(Number(els.cfgYearlyPrice?.value) || 2999));
@@ -1870,7 +1870,7 @@ els.billingForm.addEventListener("submit", async (e) => {
       instructions,
     });
     await setDoc(doc(db, "appConfig", APP_CONFIG_DOC_ID), payload);
-    showToast(`Synced! 3 Plans, Free Trial (${trialDays}d), UPI QR & Web URL live on all SHOPBOARD apps.`);
+    showToast(`Synced! 3 Plans, Free Trial (${trialDays}d), UPI QR & Web URL live on all My Merchant apps.`);
   } catch (err) {
     showToast(`Failed to publish: ${formatFirestoreError(err)}`, "error");
   } finally {
@@ -2339,8 +2339,8 @@ async function setShopSuspended(shop, suspend) {
       type: suspend ? "SUBSCRIPTION_EXPIRED" : "SUBSCRIPTION_APPROVED",
       title: suspend ? "Account Suspended by Admin" : "Account Reactivated",
       message: suspend
-        ? "Your SHOPBOARD access has been paused by Admin. Please contact support."
-        : "Your SHOPBOARD access has been restored by Admin.",
+        ? "Your My Merchant access has been paused by Admin. Please contact support."
+        : "Your My Merchant access has been restored by Admin.",
       referenceId: shopId,
       read: false,
       createdAt: serverTimestamp(),
@@ -2353,7 +2353,7 @@ async function setShopSuspended(shop, suspend) {
 }
 
 // ============================================================================
-// System, Maintenance Mode & App Version Control (SHOPBOARD)
+// System, Maintenance Mode & App Version Control (My Merchant)
 // ============================================================================
 
 els.sysMaintToggle.addEventListener("change", () => {
@@ -2417,7 +2417,7 @@ els.systemForm.addEventListener("submit", async (e) => {
     askConfirm({
       title: "Enable Maintenance Mode?",
       message:
-        "This will immediately lock all online SHOPBOARD Android users behind the Maintenance Screen until you turn it back off.",
+        "This will immediately lock all online My Merchant Android users behind the Maintenance Screen until you turn it back off.",
       okLabel: "Enable Maintenance Mode",
       okClass: "btn-danger",
       onConfirm: doSave,
@@ -2436,7 +2436,7 @@ function syncReleaseVastraToggleVisibility() {
   const syncable = slot === "VASTRAOS";
   els.relSyncVastraRow.classList.toggle("hidden", !syncable);
   if (els.relSyncTitle) {
-    els.relSyncTitle.textContent = "Also Sync to SHOPBOARD In-App Updater";
+    els.relSyncTitle.textContent = "Also Sync to My Merchant In-App Updater";
   }
 }
 
@@ -2445,7 +2445,7 @@ els.relProjectSlot.addEventListener("change", () => {
     els.relCategory.value = "GAME";
   } else if (els.relProjectSlot.value === "VASTRAOS") {
     els.relCategory.value = "APP";
-    if (!els.relAppName.value.trim()) els.relAppName.value = "SHOPBOARD";
+    if (!els.relAppName.value.trim()) els.relAppName.value = "My Merchant";
   }
   syncReleaseVastraToggleVisibility();
 });
@@ -2759,7 +2759,7 @@ function renderReleaseAdminCards(container, releases, emptyText) {
       if (!rel) return;
       askConfirm({
         title: `Delete "${rel.appName} v${rel.versionName}"?`,
-        message: "This will immediately remove this APK from the public Sarfu Techno downloads page.",
+        message: "This will immediately remove this APK from the public Sarfu Tech downloads page.",
         okLabel: "Delete Release",
         okClass: "btn-danger",
         onConfirm: async () => {
@@ -2803,8 +2803,8 @@ function buildAppsScriptCode() {
       : "");
 
   return `// =====================================================================
-// SHOPBOARD Admin — 24/7 Telegram Relay (Google Apps Script)
-// Powers SHOPBOARD + future Sarfu Techno Apps from one webhook.
+// Sarfu Tech Admin — 24/7 Telegram Relay (Google Apps Script)
+// Powers My Merchant + future Sarfu Tech Apps from one webhook.
 // Keep this script private in your Google account. Never share BOT_TOKEN.
 // =====================================================================
 
@@ -2814,7 +2814,7 @@ var DEFAULT_ADMIN_PANEL_URL = ${jsStringLiteral(fallbackAdminUrl)};
 
 function doGet() {
   return ContentService
-    .createTextOutput("SHOPBOARD Admin 24/7 Telegram Webhook is active.")
+    .createTextOutput("Sarfu Tech Admin 24/7 Telegram Webhook is active.")
     .setMimeType(ContentService.MimeType.TEXT);
 }
 
@@ -2826,7 +2826,7 @@ function doPost(e) {
       ? data.adminPanelUrl
       : DEFAULT_ADMIN_PANEL_URL;
 
-    var text = formatShopboardMessage_(data);
+    var text = formatMyMerchantMessage_(data);
     sendTelegram_(text, adminUrl);
 
     return ContentService
@@ -2846,9 +2846,9 @@ function esc_(v) {
     .replace(/>/g, "&gt;");
 }
 
-function formatShopboardMessage_(d) {
+function formatMyMerchantMessage_(d) {
   var ev = String(d.event || "");
-  var project = esc_(d.projectName || "SHOPBOARD");
+  var project = esc_(d.projectName || "My Merchant");
   var time = esc_(d.timestampIst || Utilities.formatDate(new Date(), "Asia/Kolkata", "dd MMM yyyy, hh:mm a") + " IST");
 
   if (ev === "NEW_UTR_SUBMITTED" || ev === "NEW_PAYMENT_SUBMITTED") {
@@ -2864,7 +2864,7 @@ function formatShopboardMessage_(d) {
       "📎 <b>Receipt:</b> " + (d.hasReceipt ? "Attached ✅" : "UTR Text Only"),
       "🕒 <b>Time:</b> " + time,
       "",
-      "Tap below to verify &amp; approve in SHOPBOARD Admin."
+      "Tap below to verify &amp; approve in Sarfu Tech Admin."
     ].join("\\n");
   }
 
@@ -2912,10 +2912,10 @@ function formatShopboardMessage_(d) {
   }
 
   return [
-    "✅ <b>SHOPBOARD Admin Telegram Bot Connected!</b>",
+    "✅ <b>Sarfu Tech Admin Telegram Bot Connected!</b>",
     "📦 <b>Project:</b> " + project,
     "",
-    "Your 24/7 webhook relay is working for SHOPBOARD and future Apps.",
+    "Your 24/7 webhook relay is working for My Merchant and future Sarfu Tech Apps.",
     "🕒 <b>Time:</b> " + time
   ].join("\\n");
 }
@@ -2930,7 +2930,7 @@ function sendTelegram_(htmlText, adminUrl) {
   if (adminUrl && adminUrl.indexOf("https://") === 0) {
     payload.reply_markup = {
       inline_keyboard: [[
-        { text: "🔗 Open SHOPBOARD Admin", url: adminUrl }
+        { text: "🔗 Open Sarfu Tech Admin", url: adminUrl }
       ]]
     };
   }
@@ -3000,7 +3000,7 @@ els.tgTestBtn.addEventListener("click", async () => {
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify({
         event: "TEST_NOTIFICATION",
-        projectName: "SHOPBOARD Admin",
+        projectName: "Sarfu Tech Admin",
         adminPanelUrl: adminUrl,
         timestampIst: formatDateTime(Date.now()) + " IST",
       }),
@@ -3025,7 +3025,7 @@ els.telegramForm.addEventListener("submit", async (e) => {
     return showToast("Webhook URL must start with https://", "error");
   }
   if (adminUrl && !adminUrl.startsWith("https://")) {
-    return showToast("SHOPBOARD Admin URL must start with https://", "error");
+    return showToast("Sarfu Tech Admin URL must start with https://", "error");
   }
 
   els.saveTelegramBtn.disabled = true;
@@ -3040,7 +3040,7 @@ els.telegramForm.addEventListener("submit", async (e) => {
     await setDoc(doc(db, "appConfig", APP_CONFIG_DOC_ID), payload);
     showToast(
       webhookUrl
-        ? "Telegram 24/7 webhook synced live for SHOPBOARD!"
+        ? "Telegram 24/7 webhook synced live for My Merchant!"
         : "Telegram webhook cleared & synced."
     );
   } catch (err) {
