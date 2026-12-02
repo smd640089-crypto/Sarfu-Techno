@@ -222,12 +222,14 @@
             </svg>
           </button>
 
-          <div class="global-search-box">
-            <input type="search" id="global-search-input" placeholder="Search Anything" aria-label="Search bills, products, customers, staff" />
+          <div class="global-search-box" id="global-search-box">
+            <input type="search" id="global-search-input" autocomplete="off" placeholder="Search bills, products, customers, staff..." aria-label="Search bills, products, customers, staff" />
+            <button type="button" id="global-search-clear" class="search-clear-btn hidden" aria-label="Clear search">&times;</button>
             <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="11" cy="11" r="8"></circle>
               <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
             </svg>
+            <div id="global-search-results" class="global-search-results hidden" role="listbox" aria-label="Instant search results"></div>
           </div>
         </div>
 

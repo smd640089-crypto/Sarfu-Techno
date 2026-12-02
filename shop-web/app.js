@@ -25,6 +25,7 @@ import {
   getDoc,
   onSnapshot,
   updateDoc,
+  serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
 import {
@@ -159,6 +160,29 @@ function initialsOf(name) {
   if (parts.length === 0) return "M";
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+// Canonical Firestore field accessors (matches Android VastraModels.kt + legacy fallbacks)
+function getStaffName(m) {
+  return String(m?.staffName || m?.name || "").trim();
+}
+function getStaffMobile(m) {
+  return String(m?.staffMobile || m?.mobileNumber || m?.mobile || "").trim();
+}
+function getStaffEmail(m) {
+  return String(m?.staffEmail || m?.email || "").trim();
+}
+function isStaffActive(m) {
+  return m?.active !== false && m?.isActive !== false;
+}
+function getContactMobile(rec) {
+  return String(rec?.mobile || rec?.mobileNumber || "").trim();
+}
+function isProductActive(p) {
+  return p?.active !== false && p?.isActive !== false;
+}
+function isVariantActive(v) {
+  return v?.archived !== true && v?.isActive !== false;
 }
 
 function showToast(msg, isError = false) {
@@ -435,7 +459,7 @@ function closeMobileSidebar() {
 }
 
 function renderAllBadges() {
-  const activeVariants = state.variants.filter((v) => v.isActive !== false);
+  const activeVariants = state.variants.filter(isVariantActive);
   const outCount = activeVariants.filter((v) => (Number(v.quantity) || 0) <= 0).length;
   const lowCount = activeVariants.filter((v) => {
     const q = Number(v.quantity) || 0;
@@ -470,6 +494,9 @@ function renderActiveView() {
     case "settings": renderSettingsTab(); break;
     case "subscription": renderSubscriptionTab(); break;
   }
+  if (state.searchQuery) {
+    renderGlobalSearchDropdown();
+  }
 }
 
 // ============================================================================
@@ -481,10 +508,12 @@ function renderDashboard() {
   const todaySales = completedSales.filter((s) => toMillis(s.createdAt) >= todayStart);
   const todayTotal = todaySales.reduce((acc, s) => acc + (Number(s.finalTotal) || 0), 0);
 
-  const activeVariants = state.variants.filter((v) => v.isActive !== false);
+  const activeVariants = state.variants.filter(isVariantActive);
   const totalStockUnits = activeVariants.reduce((acc, v) => acc + Math.max(0, Number(v.quantity) || 0), 0);
-  const activeProductsCount = state.products.filter((p) => p.isActive !== false).length;
-  const activeStaffCount = state.staffMembers.filter((m) => m.isActive !== false && String(m.role || "STAFF").toUpperCase() !== "OWNER").length;
+  const activeProductsCount = state.products.filter(isProductActive).length;
+  const activeStaffCount = state.staffMembers.filter(
+    (m) => isStaffActive(m) && String(m.role || "STAFF").toUpperCase() !== "OWNER"
+  ).length;
 
   const outOfStockCount = activeVariants.filter((v) => (Number(v.quantity) || 0) <= 0).length;
   const lowStockCount = activeVariants.filter((v) => {
@@ -1081,13 +1110,23 @@ function renderProductsTab() {
 
   const q = state.searchQuery.toLowerCase();
   const filtered = state.products.filter((p) => {
-    if (p.isActive === false) return false;
+    if (!isProductActive(p)) return false;
     if (state.productsCategoryFilter !== "ALL" && p.category !== state.productsCategoryFilter) return false;
     if (!q) return true;
+    const prodVariants = state.variants.filter((v) => v.productId === p.id && isVariantActive(v));
+    const variantHit = prodVariants.some(
+      (v) =>
+        String(v.sku || "").toLowerCase().includes(q) ||
+        String(v.barcode || "").toLowerCase().includes(q) ||
+        String(v.colour || "").toLowerCase().includes(q) ||
+        String(v.size || "").toLowerCase().includes(q)
+    );
     return (
       String(p.name || "").toLowerCase().includes(q) ||
       String(p.brand || "").toLowerCase().includes(q) ||
-      String(p.category || "").toLowerCase().includes(q)
+      String(p.category || "").toLowerCase().includes(q) ||
+      String(p.baseSku || "").toLowerCase().includes(q) ||
+      variantHit
     );
   });
 
@@ -1099,7 +1138,7 @@ function renderProductsTab() {
 
   tbody.innerHTML = filtered
     .map((p) => {
-      const vars = state.variants.filter((v) => v.productId === p.id && v.isActive !== false);
+      const vars = state.variants.filter((v) => v.productId === p.id && isVariantActive(v));
       const stock = vars.reduce((a, v) => a + Math.max(0, Number(v.quantity) || 0), 0);
       const prices = vars.map((v) => Number(v.sellingPrice) || 0).filter((x) => x > 0);
       const minP = prices.length ? Math.min(...prices) : Number(p.defaultSellingPrice) || 0;
@@ -1140,7 +1179,7 @@ function renderProductsTab() {
 // ============================================================================
 function renderInventoryTab() {
   const defaultThresh = Number(state.activeShop?.lowStockDefaultThreshold) || 5;
-  const activeVariants = state.variants.filter((v) => v.isActive !== false);
+  const activeVariants = state.variants.filter(isVariantActive);
   const q = state.searchQuery.toLowerCase();
 
   const totalUnits = activeVariants.reduce((a, v) => a + Math.max(0, Number(v.quantity) || 0), 0);
@@ -1222,12 +1261,13 @@ function renderPurchaseTab() {
     return (
       String(p.supplierName || "").toLowerCase().includes(q) ||
       String(p.productName || "").toLowerCase().includes(q) ||
-      String(p.invoiceNumber || "").toLowerCase().includes(q)
+      String(p.purchaseInvoiceNo || p.invoiceNumber || "").toLowerCase().includes(q) ||
+      String(p.notes || "").toLowerCase().includes(q)
     );
   });
 
   const totalCost = list.reduce((a, p) => a + (Number(p.totalCost) || 0), 0);
-  const totalQty = list.reduce((a, p) => a + (Number(p.quantityAdded) || 0), 0);
+  const totalQty = list.reduce((a, p) => a + (Number(p.totalQuantity ?? p.quantityAdded) || 0), 0);
 
   $("purchase-summary-strip").innerHTML = `
     <div class="mini-kpi-card"><div class="mini-kpi-label">Purchase Bills</div><div class="mini-kpi-val">${formatNumber(list.length)}</div></div>
@@ -1242,19 +1282,22 @@ function renderPurchaseTab() {
   }
 
   tbody.innerHTML = list
-    .map(
-      (p) => `
+    .map((p) => {
+      const qty = Number(p.totalQuantity ?? p.quantityAdded) || 0;
+      const cost = Number(p.totalCost) || 0;
+      const unitCost = Number(p.costPerUnit) || (qty > 0 ? cost / qty : 0);
+      return `
       <tr>
-        <td>${formatDateShort(toMillis(p.createdAt))}</td>
-        <td class="mono">${escapeHtml(p.invoiceNumber || "—")}</td>
+        <td>${formatDateShort(p.purchaseDateMillis || toMillis(p.createdAt))}</td>
+        <td class="mono">${escapeHtml(p.purchaseInvoiceNo || p.invoiceNumber || "—")}</td>
         <td>${escapeHtml(p.supplierName || "Direct")}</td>
-        <td>${escapeHtml(p.productName || "Item")} <span style="color:var(--text-muted)">${escapeHtml(p.variantLabel || "")}</span></td>
-        <td><strong>+${formatNumber(p.quantityAdded)}</strong></td>
-        <td>${formatInr(p.costPerUnit)}</td>
-        <td><strong>${formatInr(p.totalCost)}</strong></td>
+        <td>${escapeHtml(p.productName || p.notes || "Stock Restock")} <span style="color:var(--text-muted)">${escapeHtml(p.variantLabel || "")}</span></td>
+        <td><strong>+${formatNumber(qty)}</strong></td>
+        <td>${formatInr(unitCost)}</td>
+        <td><strong>${formatInr(cost)}</strong></td>
       </tr>
-    `
-    )
+    `;
+    })
     .join("");
 }
 
@@ -1263,14 +1306,19 @@ function renderPurchaseTab() {
 // ============================================================================
 function computeStaffMetrics(member) {
   const completed = state.sales.filter((s) => s.status !== "REFUNDED");
-  const uidMatch = member.staffUid || "";
-  const codeMatch = String(member.staffCode || "").toLowerCase();
-  const nameMatch = String(member.name || "").toLowerCase();
+  const uidMatch = String(member.staffUid || "").trim();
+  const codeMatch = String(member.staffCode || "").trim().toLowerCase();
+  const nameMatch = getStaffName(member).toLowerCase();
 
   const staffSales = completed.filter((s) => {
-    if (uidMatch && s.staffUid === uidMatch) return true;
-    if (codeMatch && String(s.staffCode || "").toLowerCase() === codeMatch) return true;
-    if (nameMatch && String(s.staffName || "").toLowerCase() === nameMatch) return true;
+    const saleUid = String(s.staffUserId || s.staffUid || "").trim();
+    if (uidMatch && saleUid && saleUid === uidMatch) return true;
+    const saleCode = String(s.staffCode || "").trim().toLowerCase();
+    if (codeMatch && saleCode && saleCode === codeMatch) return true;
+    const saleName = String(s.staffName || "").trim().toLowerCase();
+    if (nameMatch && saleName && saleName === nameMatch && saleName !== "staff" && saleName !== "owner") {
+      return true;
+    }
     return false;
   });
 
@@ -1278,8 +1326,8 @@ function computeStaffMetrics(member) {
   const monthStart = startOfMonthMillis();
 
   const totalAmount = staffSales.reduce((a, s) => a + (Number(s.finalTotal) || 0), 0);
-  const cashAmount = staffSales.filter((s) => s.paymentMethod !== "QR").reduce((a, s) => a + (Number(s.finalTotal) || 0), 0);
-  const upiAmount = staffSales.filter((s) => s.paymentMethod === "QR").reduce((a, s) => a + (Number(s.finalTotal) || 0), 0);
+  const upiAmount = staffSales.filter((s) => isUpiPaymentMethod(s.paymentMethod)).reduce((a, s) => a + (Number(s.finalTotal) || 0), 0);
+  const cashAmount = staffSales.filter((s) => !isUpiPaymentMethod(s.paymentMethod)).reduce((a, s) => a + (Number(s.finalTotal) || 0), 0);
   const todayAmount = staffSales.filter((s) => toMillis(s.createdAt) >= todayStart).reduce((a, s) => a + (Number(s.finalTotal) || 0), 0);
   const monthAmount = staffSales.filter((s) => toMillis(s.createdAt) >= monthStart).reduce((a, s) => a + (Number(s.finalTotal) || 0), 0);
   const itemsSold = staffSales.reduce((a, s) => a + (Number(s.itemCount) || 0), 0);
@@ -1300,7 +1348,7 @@ function computeStaffMetrics(member) {
 
 function renderStaffTab() {
   const staffOnly = state.staffMembers.filter((m) => String(m.role || "STAFF").toUpperCase() !== "OWNER");
-  const activeCount = staffOnly.filter((m) => m.isActive !== false).length;
+  const activeCount = staffOnly.filter(isStaffActive).length;
   const totalStaffRevenue = staffOnly.reduce((acc, m) => acc + computeStaffMetrics(m).totalAmount, 0);
 
   $("staff-summary-strip").innerHTML = `
@@ -1314,34 +1362,40 @@ function renderStaffTab() {
   const filtered = staffOnly.filter((m) => {
     if (!q) return true;
     return (
-      String(m.name || "").toLowerCase().includes(q) ||
-      String(m.mobileNumber || "").toLowerCase().includes(q) ||
-      String(m.email || "").toLowerCase().includes(q) ||
+      getStaffName(m).toLowerCase().includes(q) ||
+      getStaffMobile(m).toLowerCase().includes(q) ||
+      getStaffEmail(m).toLowerCase().includes(q) ||
       String(m.staffCode || "").toLowerCase().includes(q)
     );
   });
 
   if (filtered.length === 0) {
-    grid.innerHTML = `<div class="erp-card empty-mini" style="grid-column:1/-1">No staff members added yet. Add staff with their profile photo from the My Merchant Android app under Staff Management.</div>`;
+    const emptyMsg = q
+      ? `No staff member matches “${escapeHtml(state.searchQuery)}”.`
+      : `No staff members added yet. Add staff with their profile photo from the My Merchant Android app under Staff Management.`;
+    grid.innerHTML = `<div class="erp-card empty-mini" style="grid-column:1/-1">${emptyMsg}</div>`;
     return;
   }
 
   grid.innerHTML = filtered
     .map((m) => {
       const stats = computeStaffMetrics(m);
-      const isActive = m.isActive !== false;
+      const staffName = getStaffName(m) || "Staff";
+      const staffMobile = getStaffMobile(m);
+      const staffEmail = getStaffEmail(m);
+      const activeFlag = isStaffActive(m);
       const imgSrc = base64ToImgSrc(m.photoBase64);
-      const avatarInner = imgSrc ? `<img src="${imgSrc}" alt="${escapeHtml(m.name)}" />` : escapeHtml(initialsOf(m.name));
+      const avatarInner = imgSrc ? `<img src="${imgSrc}" alt="${escapeHtml(staffName)}" />` : escapeHtml(initialsOf(staffName));
       return `
         <article class="staff-card">
           <div class="staff-card-head">
             <div class="staff-photo-circle">${avatarInner}</div>
             <div class="staff-card-meta">
-              <div class="staff-card-name">${escapeHtml(m.name || "Staff")}</div>
-              <div class="staff-card-sub">${escapeHtml(m.staffCode || "STAFF")} • ${escapeHtml(m.mobileNumber || "—")}</div>
-              <div class="staff-card-sub">${escapeHtml(m.email || "")}</div>
+              <div class="staff-card-name">${escapeHtml(staffName)}</div>
+              <div class="staff-card-sub">${escapeHtml(m.staffCode || "STAFF")} • ${escapeHtml(staffMobile || "—")}</div>
+              <div class="staff-card-sub">${escapeHtml(staffEmail)}</div>
             </div>
-            <span class="status-pill ${isActive ? "status-completed" : "status-neutral"}">${isActive ? "Active" : "Paused"}</span>
+            <span class="status-pill ${activeFlag ? "status-completed" : "status-neutral"}">${activeFlag ? "Active" : "Paused"}</span>
           </div>
 
           <div class="staff-metrics-grid">
@@ -1352,8 +1406,8 @@ function renderStaffTab() {
 
           <div class="staff-card-actions">
             <button type="button" class="btn-outline" data-view-staff="${escapeHtml(m.id)}">View Full Profile</button>
-            <button type="button" class="btn-outline" data-toggle-staff="${escapeHtml(m.id)}" data-next-active="${isActive ? "false" : "true"}">
-              ${isActive ? "Pause Access" : "Activate"}
+            <button type="button" class="btn-outline" data-toggle-staff="${escapeHtml(m.id)}" data-next-active="${activeFlag ? "false" : "true"}">
+              ${activeFlag ? "Pause Access" : "Activate"}
             </button>
           </div>
         </article>
@@ -1370,7 +1424,10 @@ function renderStaffTab() {
       const memberId = btn.dataset.toggleStaff;
       const nextActive = btn.dataset.nextActive === "true";
       try {
-        await updateDoc(doc(db, "shopMembers", memberId), { isActive: nextActive });
+        await updateDoc(doc(db, "shopMembers", memberId), {
+          active: nextActive,
+          updatedAt: serverTimestamp(),
+        });
         showToast(nextActive ? "Staff access activated" : "Staff access paused");
       } catch (err) {
         showToast(err?.message || "Could not update staff access", true);
@@ -1388,28 +1445,32 @@ function renderCustomersTab() {
     if (!q) return true;
     return (
       String(c.name || "").toLowerCase().includes(q) ||
-      String(c.mobileNumber || "").toLowerCase().includes(q)
+      getContactMobile(c).toLowerCase().includes(q)
     );
   });
 
   const tbody = $("customers-table-body");
   if (list.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="5" class="empty-cell">No customers saved yet.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5" class="empty-cell">${q ? `No customers match “${escapeHtml(state.searchQuery)}”.` : "No customers saved yet."}</td></tr>`;
     return;
   }
 
   tbody.innerHTML = list
     .map((c) => {
+      const mobile = getContactMobile(c);
       const cSales = state.sales.filter(
-        (s) => s.status !== "REFUNDED" && ((c.id && s.customerId === c.id) || (c.mobileNumber && s.customerMobile === c.mobileNumber))
+        (s) => s.status !== "REFUNDED" && ((c.id && s.customerId === c.id) || (mobile && s.customerMobile === mobile))
       );
-      const totalSpend = cSales.reduce((a, s) => a + (Number(s.finalTotal) || 0), 0);
-      const lastMs = cSales.length ? toMillis(cSales[0].createdAt) : toMillis(c.createdAt);
+      const totalSpend = cSales.length > 0
+        ? cSales.reduce((a, s) => a + (Number(s.finalTotal) || 0), 0)
+        : Number(c.totalPurchases) || 0;
+      const totalBills = cSales.length > 0 ? cSales.length : Number(c.purchaseCount) || 0;
+      const lastMs = cSales.length ? toMillis(cSales[0].createdAt) : (Number(c.lastPurchaseMillis) || toMillis(c.createdAt));
       return `
         <tr>
           <td><strong>${escapeHtml(c.name || "Customer")}</strong></td>
-          <td class="mono">${escapeHtml(c.mobileNumber || "—")}</td>
-          <td>${formatNumber(cSales.length)}</td>
+          <td class="mono">${escapeHtml(mobile || "—")}</td>
+          <td>${formatNumber(totalBills)}</td>
           <td><strong>${formatInr(totalSpend)}</strong></td>
           <td>${formatDateShort(lastMs)}</td>
         </tr>
@@ -1427,25 +1488,27 @@ function renderSuppliersTab() {
     if (!q) return true;
     return (
       String(s.name || "").toLowerCase().includes(q) ||
-      String(s.mobileNumber || "").toLowerCase().includes(q) ||
-      String(s.city || "").toLowerCase().includes(q)
+      getContactMobile(s).toLowerCase().includes(q) ||
+      String(s.city || "").toLowerCase().includes(q) ||
+      String(s.gstin || "").toLowerCase().includes(q)
     );
   });
 
   const tbody = $("suppliers-table-body");
   if (list.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="6" class="empty-cell">No suppliers added yet.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" class="empty-cell">${q ? `No suppliers match “${escapeHtml(state.searchQuery)}”.` : "No suppliers added yet."}</td></tr>`;
     return;
   }
 
   tbody.innerHTML = list
     .map((sup) => {
+      const mobile = getContactMobile(sup);
       const supPurchases = state.purchases.filter((p) => p.supplierId === sup.id || p.supplierName === sup.name);
       const totalPurchased = supPurchases.reduce((a, p) => a + (Number(p.totalCost) || 0), 0);
       return `
         <tr>
           <td><strong>${escapeHtml(sup.name || "Supplier")}</strong></td>
-          <td class="mono">${escapeHtml(sup.mobileNumber || "—")}</td>
+          <td class="mono">${escapeHtml(mobile || "—")}</td>
           <td>${escapeHtml(sup.city || "—")}</td>
           <td class="mono">${escapeHtml(sup.gstin || "—")}</td>
           <td>${formatNumber(supPurchases.length)}</td>
@@ -1476,7 +1539,7 @@ function renderReportsTab() {
   const validIds = new Set(completed.map((s) => s.id));
   const cogs = state.saleItems
     .filter((i) => validIds.has(i.saleId))
-    .reduce((a, i) => a + (Number(i.purchasePriceAtSale) || 0) * (Number(i.quantity) || 0), 0);
+    .reduce((a, i) => a + (Number(i.costUnitPrice ?? i.purchasePriceAtSale) || 0) * (Number(i.quantity) || 0), 0);
   const estProfit = netRev - cogs - expensesAmt;
 
   $("reports-kpi-grid").innerHTML = `
@@ -1698,7 +1761,7 @@ function openSaleDetailModal(saleId) {
           <tr>
             <td><strong>${escapeHtml(i.productName || "Item")}</strong> <span style="color:var(--text-muted)">${escapeHtml([i.size, i.colour].filter(Boolean).join("/"))}</span></td>
             <td>${formatNumber(i.quantity)}</td>
-            <td>${formatInr(i.unitPrice)}</td>
+            <td>${formatInr(i.finalUnitPrice ?? i.originalUnitPrice ?? i.unitPrice)}</td>
             <td><strong>${formatInr(i.lineTotal)}</strong></td>
           </tr>
         `
@@ -1730,8 +1793,11 @@ function openStaffDetailModal(memberId) {
   const m = state.staffMembers.find((x) => x.id === memberId);
   if (!m) return;
   const stats = computeStaffMetrics(m);
+  const staffName = getStaffName(m) || "Staff";
+  const staffMobile = getStaffMobile(m);
+  const staffEmail = getStaffEmail(m);
   const imgSrc = base64ToImgSrc(m.photoBase64);
-  const avatarInner = imgSrc ? `<img src="${imgSrc}" alt="${escapeHtml(m.name)}" />` : escapeHtml(initialsOf(m.name));
+  const avatarInner = imgSrc ? `<img src="${imgSrc}" alt="${escapeHtml(staffName)}" />` : escapeHtml(initialsOf(staffName));
   const recentRows =
     stats.sales.length === 0
       ? `<tr><td colspan="4" class="empty-cell">No sales recorded by this staff member yet.</td></tr>`
@@ -1739,10 +1805,10 @@ function openStaffDetailModal(memberId) {
           .slice(0, 15)
           .map(
             (s) => `
-          <tr>
+          <tr class="clickable-row" data-modal-sale-id="${escapeHtml(s.id)}">
             <td>${formatDateShort(toMillis(s.createdAt))}</td>
             <td class="mono">${escapeHtml(s.invoiceNumber || s.id)}</td>
-            <td>${s.paymentMethod === "QR" ? "UPI" : "Cash"}</td>
+            <td>${isUpiPaymentMethod(s.paymentMethod) ? "UPI" : "Cash"}</td>
             <td><strong>${formatInr(s.finalTotal)}</strong></td>
           </tr>
         `
@@ -1750,14 +1816,14 @@ function openStaffDetailModal(memberId) {
           .join("");
 
   openModal(
-    `Staff Profile — ${m.name || "Staff"}`,
+    `Staff Profile — ${staffName}`,
     `
       <div style="display:flex;align-items:center;gap:14px">
         <div class="staff-photo-circle" style="width:64px;height:64px">${avatarInner}</div>
         <div>
-          <div style="font-weight:800;font-size:1.1rem">${escapeHtml(m.name || "Staff")}</div>
-          <div style="font-size:0.84rem;color:var(--text-secondary)">ID: ${escapeHtml(m.staffCode || "—")} • ${escapeHtml(m.mobileNumber || "—")}</div>
-          <div style="font-size:0.82rem;color:var(--text-muted)">${escapeHtml(m.email || "—")}</div>
+          <div style="font-weight:800;font-size:1.1rem">${escapeHtml(staffName)}</div>
+          <div style="font-size:0.84rem;color:var(--text-secondary)">ID: ${escapeHtml(m.staffCode || "—")} • ${escapeHtml(staffMobile || "—")}</div>
+          <div style="font-size:0.82rem;color:var(--text-muted)">${escapeHtml(staffEmail || "—")}</div>
         </div>
       </div>
       <div class="mini-kpi-row">
@@ -1774,12 +1840,16 @@ function openStaffDetailModal(memberId) {
       </div>
     `
   );
+
+  $("detail-modal-body").querySelectorAll("tr[data-modal-sale-id]").forEach((row) => {
+    row.addEventListener("click", () => openSaleDetailModal(row.dataset.modalSaleId));
+  });
 }
 
 function openStockAlertsModal() {
   const defaultThresh = Number(state.activeShop?.lowStockDefaultThreshold) || 5;
   const alerts = state.variants
-    .filter((v) => v.isActive !== false && (Number(v.quantity) || 0) <= (Number(v.lowStockThreshold) || defaultThresh))
+    .filter((v) => isVariantActive(v) && (Number(v.quantity) || 0) <= (Number(v.lowStockThreshold) || defaultThresh))
     .sort((a, b) => (Number(a.quantity) || 0) - (Number(b.quantity) || 0));
 
   const body =
@@ -1884,9 +1954,278 @@ $("shop-selector").addEventListener("change", (e) => {
   }
 });
 
+// ============================================================================
+// INSTANT GLOBAL MULTI-CATEGORY SEARCH DROPDOWN
+// ============================================================================
+function hideGlobalSearchDropdown() {
+  const box = $("global-search-results");
+  if (box) box.classList.add("hidden");
+}
+
+function updateSearchClearVisibility() {
+  const clearBtn = $("global-search-clear");
+  if (!clearBtn) return;
+  clearBtn.classList.toggle("hidden", !state.searchQuery);
+}
+
+function renderGlobalSearchDropdown() {
+  const container = $("global-search-results");
+  if (!container) return;
+  const raw = state.searchQuery;
+  const q = raw.toLowerCase();
+  updateSearchClearVisibility();
+
+  if (!q) {
+    container.classList.add("hidden");
+    container.innerHTML = "";
+    return;
+  }
+
+  // 1. Products & Variants (name, category, brand, baseSku, barcode, sku, size, colour)
+  const matchedProducts = state.products
+    .filter((p) => {
+      if (!isProductActive(p)) return false;
+      const pVars = state.variants.filter((v) => v.productId === p.id && isVariantActive(v));
+      return (
+        String(p.name || "").toLowerCase().includes(q) ||
+        String(p.category || "").toLowerCase().includes(q) ||
+        String(p.brand || "").toLowerCase().includes(q) ||
+        String(p.baseSku || "").toLowerCase().includes(q) ||
+        pVars.some(
+          (v) =>
+            String(v.barcode || "").toLowerCase().includes(q) ||
+            String(v.sku || "").toLowerCase().includes(q) ||
+            String(v.colour || "").toLowerCase().includes(q) ||
+            String(v.size || "").toLowerCase().includes(q)
+        )
+      );
+    })
+    .slice(0, 5);
+
+  // 2. Sales / Bills (invoiceNumber, customerName, customerMobile, staffName, paymentMethod)
+  const matchedSales = state.sales
+    .filter((s) => {
+      const payStr = isUpiPaymentMethod(s.paymentMethod) ? "upi qr online" : "cash";
+      return (
+        String(s.invoiceNumber || "").toLowerCase().includes(q) ||
+        String(s.customerName || "").toLowerCase().includes(q) ||
+        String(s.customerMobile || "").toLowerCase().includes(q) ||
+        String(s.staffName || "").toLowerCase().includes(q) ||
+        payStr.includes(q)
+      );
+    })
+    .slice(0, 5);
+
+  // 3. Staff Members
+  const matchedStaff = state.staffMembers
+    .filter((m) => String(m.role || "STAFF").toUpperCase() !== "OWNER")
+    .filter(
+      (m) =>
+        getStaffName(m).toLowerCase().includes(q) ||
+        getStaffMobile(m).toLowerCase().includes(q) ||
+        getStaffEmail(m).toLowerCase().includes(q) ||
+        String(m.staffCode || "").toLowerCase().includes(q)
+    )
+    .slice(0, 4);
+
+  // 4. Customers
+  const matchedCustomers = state.customers
+    .filter(
+      (c) =>
+        String(c.name || "").toLowerCase().includes(q) ||
+        getContactMobile(c).toLowerCase().includes(q)
+    )
+    .slice(0, 4);
+
+  // 5. Suppliers
+  const matchedSuppliers = state.suppliers
+    .filter(
+      (s) =>
+        String(s.name || "").toLowerCase().includes(q) ||
+        getContactMobile(s).toLowerCase().includes(q) ||
+        String(s.city || "").toLowerCase().includes(q) ||
+        String(s.gstin || "").toLowerCase().includes(q)
+    )
+    .slice(0, 4);
+
+  const sections = [];
+
+  if (matchedProducts.length > 0) {
+    sections.push(`
+      <div class="search-results-group">
+        <div class="search-group-head"><span>Products &amp; Stock</span><span>${matchedProducts.length}</span></div>
+        ${matchedProducts
+          .map((p) => {
+            const pVars = state.variants.filter((v) => v.productId === p.id && isVariantActive(v));
+            const stock = pVars.reduce((a, v) => a + Math.max(0, Number(v.quantity) || 0), 0);
+            const price = pVars.length ? Number(pVars[0].sellingPrice) || Number(p.defaultSellingPrice) || 0 : Number(p.defaultSellingPrice) || 0;
+            return `
+              <button type="button" class="search-result-item" data-search-action="tab" data-target-tab="products" data-set-query="${escapeHtml(p.name || raw)}">
+                <div class="search-result-main">
+                  <div class="search-result-title">${escapeHtml(p.name || "Product")}</div>
+                  <div class="search-result-sub">${escapeHtml(p.category || "Item")} • ${formatNumber(stock)} in stock</div>
+                </div>
+                <div class="search-result-meta">${formatInr(price)}</div>
+              </button>
+            `;
+          })
+          .join("")}
+      </div>
+    `);
+  }
+
+  if (matchedSales.length > 0) {
+    sections.push(`
+      <div class="search-results-group">
+        <div class="search-group-head"><span>Bills &amp; Invoices</span><span>${matchedSales.length}</span></div>
+        ${matchedSales
+          .map((s) => {
+            const billNo = s.invoiceNumber ? (s.invoiceNumber.startsWith("#") ? s.invoiceNumber : `#${s.invoiceNumber}`) : "#BILL";
+            const pay = isUpiPaymentMethod(s.paymentMethod) ? "UPI" : "Cash";
+            return `
+              <button type="button" class="search-result-item" data-search-action="sale" data-sale-id="${escapeHtml(s.id)}">
+                <div class="search-result-main">
+                  <div class="search-result-title">${escapeHtml(billNo)} • ${escapeHtml(s.customerName || "Walk-in")}</div>
+                  <div class="search-result-sub">${formatDateShort(toMillis(s.createdAt))} • ${escapeHtml(s.staffName || "Owner")} • ${pay}</div>
+                </div>
+                <div class="search-result-meta">${formatInr(s.finalTotal)}</div>
+              </button>
+            `;
+          })
+          .join("")}
+      </div>
+    `);
+  }
+
+  if (matchedStaff.length > 0) {
+    sections.push(`
+      <div class="search-results-group">
+        <div class="search-group-head"><span>Staff Members</span><span>${matchedStaff.length}</span></div>
+        ${matchedStaff
+          .map((m) => {
+            const stats = computeStaffMetrics(m);
+            const sName = getStaffName(m) || "Staff";
+            const sMob = getStaffMobile(m);
+            return `
+              <button type="button" class="search-result-item" data-search-action="staff" data-staff-id="${escapeHtml(m.id)}">
+                <div class="search-result-main">
+                  <div class="search-result-title">${escapeHtml(sName)}</div>
+                  <div class="search-result-sub">${escapeHtml(m.staffCode || "STAFF")}${sMob ? ` • ${escapeHtml(sMob)}` : ""} • ${stats.billCount} bills</div>
+                </div>
+                <div class="search-result-meta">${formatInr(stats.totalAmount)}</div>
+              </button>
+            `;
+          })
+          .join("")}
+      </div>
+    `);
+  }
+
+  if (matchedCustomers.length > 0) {
+    sections.push(`
+      <div class="search-results-group">
+        <div class="search-group-head"><span>Customers</span><span>${matchedCustomers.length}</span></div>
+        ${matchedCustomers
+          .map((c) => {
+            const mob = getContactMobile(c);
+            return `
+              <button type="button" class="search-result-item" data-search-action="tab" data-target-tab="customers" data-set-query="${escapeHtml(c.name || mob || raw)}">
+                <div class="search-result-main">
+                  <div class="search-result-title">${escapeHtml(c.name || "Customer")}</div>
+                  <div class="search-result-sub">${escapeHtml(mob || "Saved Customer")}</div>
+                </div>
+                <div class="search-result-meta">View &rarr;</div>
+              </button>
+            `;
+          })
+          .join("")}
+      </div>
+    `);
+  }
+
+  if (matchedSuppliers.length > 0) {
+    sections.push(`
+      <div class="search-results-group">
+        <div class="search-group-head"><span>Suppliers</span><span>${matchedSuppliers.length}</span></div>
+        ${matchedSuppliers
+          .map((sup) => {
+            const mob = getContactMobile(sup);
+            return `
+              <button type="button" class="search-result-item" data-search-action="tab" data-target-tab="suppliers" data-set-query="${escapeHtml(sup.name || raw)}">
+                <div class="search-result-main">
+                  <div class="search-result-title">${escapeHtml(sup.name || "Supplier")}</div>
+                  <div class="search-result-sub">${escapeHtml([mob, sup.city].filter(Boolean).join(" • ") || "Supplier")}</div>
+                </div>
+                <div class="search-result-meta">View &rarr;</div>
+              </button>
+            `;
+          })
+          .join("")}
+      </div>
+    `);
+  }
+
+  if (sections.length === 0) {
+    container.innerHTML = `<div class="search-empty-state">No products, bills, customers, or staff found for “<strong>${escapeHtml(raw)}</strong>”.</div>`;
+  } else {
+    container.innerHTML = sections.join("");
+  }
+  container.classList.remove("hidden");
+
+  container.querySelectorAll(".search-result-item").forEach((btn) => {
+    btn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const action = btn.dataset.searchAction;
+      hideGlobalSearchDropdown();
+      if (action === "sale") {
+        openSaleDetailModal(btn.dataset.saleId);
+      } else if (action === "staff") {
+        openStaffDetailModal(btn.dataset.staffId);
+      } else if (action === "tab") {
+        const targetTab = btn.dataset.targetTab;
+        const setQ = btn.dataset.setQuery || "";
+        if (setQ) {
+          state.searchQuery = setQ;
+          $("global-search-input").value = setQ;
+          updateSearchClearVisibility();
+        }
+        switchTab(targetTab);
+      }
+    });
+  });
+}
+
 $("global-search-input").addEventListener("input", (e) => {
   state.searchQuery = (e.target.value || "").trim();
+  renderGlobalSearchDropdown();
   renderActiveView();
+});
+
+$("global-search-input").addEventListener("focus", () => {
+  if (state.searchQuery) renderGlobalSearchDropdown();
+});
+
+$("global-search-input").addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    hideGlobalSearchDropdown();
+    $("global-search-input").blur();
+  }
+});
+
+$("global-search-clear").addEventListener("click", (e) => {
+  e.stopPropagation();
+  state.searchQuery = "";
+  $("global-search-input").value = "";
+  hideGlobalSearchDropdown();
+  updateSearchClearVisibility();
+  renderActiveView();
+  $("global-search-input").focus();
+});
+
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("#global-search-box")) {
+    hideGlobalSearchDropdown();
+  }
 });
 
 $("chart-range-tabs").addEventListener("click", (e) => {
