@@ -23,8 +23,10 @@ import {
   where,
   getDocs,
   getDoc,
+  setDoc,
   onSnapshot,
   updateDoc,
+  writeBatch,
   serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
@@ -34,17 +36,34 @@ import {
   APP_CONFIG_DOC_ID,
 } from "./firebase-config.js";
 
+import {
+  generateCode128Svg,
+  detectBarcodeFormat,
+  randomAlphaNum,
+  randomDigits,
+  generateBaseSku,
+  generateVariantSku,
+  generateInternalBarcode,
+  compressImageFileToBase64,
+  startCameraBarcodeScanner,
+  stopCameraBarcodeScanner,
+} from "./barcode-util.js";
+
 const app = initializeApp(FIREBASE_CONFIG, "my-merchant-owner-dashboard");
 const auth = getAuth(app);
 const db = initializeFirestore(app, {}, FIRESTORE_DATABASE_ID);
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" });
 
+const THEME_STORAGE_KEY = "my_merchant_shopweb_theme";
+const SUPPORT_EMAIL = "smd640089@gmail.com";
+
 // ============================================================================
 // APPLICATION STATE
 // ============================================================================
 const state = {
   user: null,
+  authIntent: "login",
   ownedShops: [],
   activeShop: null,
   appConfig: null,
@@ -59,6 +78,7 @@ const state = {
   suppliers: [],
   expenses: [],
   staffMembers: [],
+  staffInvites: [],
   activeTab: "dashboard",
   chartRange: "7D",
   selectedChartIndex: null,
@@ -67,6 +87,13 @@ const state = {
   salesPaymentFilter: "ALL",
   productsCategoryFilter: "ALL",
   searchQuery: "",
+  barcodeFormat: "a4-3x8",
+  barcodeQueue: new Map(),
+  barcodeSearch: "",
+  addProductMode: "manual",
+  addProductPhotoBase64: "",
+  addStaffPhotoBase64: "",
+  lastGeneratedInvite: null,
   unsubs: [],
 };
 
@@ -212,10 +239,59 @@ function clearSubscriptions() {
 }
 
 // ============================================================================
-// AUTHENTICATION FLOW
+// DARK / LIGHT THEME ENGINE
+// ============================================================================
+function isDarkTheme() {
+  return document.documentElement.getAttribute("data-theme") === "dark";
+}
+
+function applyTheme(theme) {
+  const next = theme === "dark" ? "dark" : "light";
+  document.documentElement.setAttribute("data-theme", next);
+  try {
+    localStorage.setItem(THEME_STORAGE_KEY, next);
+  } catch {
+    // ignore storage restriction
+  }
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) metaTheme.setAttribute("content", next === "dark" ? "#0D0B18" : "#6428D9");
+  const ddTheme = $("dropdown-theme-btn");
+  if (ddTheme) ddTheme.textContent = next === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode";
+  if (state.activeShop && state.activeTab === "dashboard") {
+    renderDashboard();
+  }
+}
+
+function toggleTheme() {
+  applyTheme(isDarkTheme() ? "light" : "dark");
+}
+
+async function copyTextToClipboard(text, successMsg = "Copied to clipboard") {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+    }
+    showToast(successMsg);
+  } catch {
+    showToast("Could not copy automatically. Please copy manually.", true);
+  }
+}
+
+// ============================================================================
+// AUTHENTICATION & FIRST-TIME SHOP CREATION FLOW
 // ============================================================================
 function showScreen(mode) {
   $("auth-screen").classList.toggle("hidden", mode !== "auth");
+  $("create-shop-screen").classList.toggle("hidden", mode !== "create-shop");
   $("blocked-screen").classList.toggle("hidden", mode !== "blocked");
   $("dashboard-shell").classList.toggle("hidden", mode !== "dashboard");
 }
@@ -230,13 +306,22 @@ function showAuthError(message, code = "") {
   }
 }
 
-async function handleOwnerSignIn() {
-  const btn = $("owner-google-signin-btn");
-  const lbl = $("owner-signin-label");
+function setAuthButtonsBusy(busy, intent = "login") {
+  const loginBtn = $("owner-google-signin-btn");
+  const loginLbl = $("owner-signin-label");
+  const createBtn = $("owner-create-shop-signin-btn");
+  const createLbl = $("owner-create-shop-label");
+  if (loginBtn) loginBtn.disabled = busy;
+  if (createBtn) createBtn.disabled = busy;
+  if (loginLbl) loginLbl.textContent = busy && intent === "login" ? "Signing in..." : "Shop Owner Login";
+  if (createLbl) createLbl.textContent = busy && intent === "create" ? "Continuing with Google..." : "Create New Shop Account";
+}
+
+async function handleOwnerSignIn(intent = "login") {
+  state.authIntent = intent;
   $("auth-error-box").classList.add("hidden");
   $("unauthorized-domain-box").classList.add("hidden");
-  btn.disabled = true;
-  lbl.textContent = "Signing in...";
+  setAuthButtonsBusy(true, intent);
   try {
     await signInWithPopup(auth, googleProvider);
   } catch (err) {
@@ -250,15 +335,17 @@ async function handleOwnerSignIn() {
     } else if (err?.code !== "auth/popup-closed-by-user") {
       showAuthError(err?.message || "Could not sign in with Google.", err?.code);
     }
-    btn.disabled = false;
-    lbl.textContent = "Shop Owner Login";
+    setAuthButtonsBusy(false, intent);
   }
 }
 
 async function handleSignOut() {
+  await stopCameraBarcodeScanner();
   clearSubscriptions();
   state.ownedShops = [];
   state.activeShop = null;
+  state.staffInvites = [];
+  state.barcodeQueue.clear();
   await signOut(auth);
   showScreen("auth");
 }
@@ -270,10 +357,7 @@ getRedirectResult(auth).catch((err) => {
 
 onAuthStateChanged(auth, async (user) => {
   state.user = user;
-  const btn = $("owner-google-signin-btn");
-  const lbl = $("owner-signin-label");
-  if (btn) btn.disabled = false;
-  if (lbl) lbl.textContent = "Shop Owner Login";
+  setAuthButtonsBusy(false);
 
   if (!user) {
     clearSubscriptions();
@@ -289,25 +373,50 @@ onAuthStateChanged(auth, async (user) => {
       where("memberUids", "array-contains", user.uid)
     );
     const snap = await getDocs(memberShopsQuery);
-    const shops = snap.docs
-      .map((d) => ({ id: d.id, ...d.data() }))
-      .filter((s) => s.ownerUid === user.uid);
+    const allMemberShops = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    const ownedShops = allMemberShops.filter((s) => s.ownerUid === user.uid);
 
-    if (shops.length === 0) {
-      $("blocked-title").textContent = "Shop Owner Account Required";
-      $("blocked-message").textContent =
-        "No My Merchant shop is owned by " +
-        (user.email || "this account") +
-        ". Staff accounts cannot access the Owner Web Dashboard. Please sign in with your Shop Owner Google account.";
-      showScreen("blocked");
+    if (ownedShops.length === 0) {
+      // Check if user is a staff member of another shop (blocked from Owner Web Dashboard)
+      const staffOnlyShopMember = allMemberShops.some((s) => s.ownerUid !== user.uid);
+      let isStaffAccount = staffOnlyShopMember;
+      if (!isStaffAccount) {
+        try {
+          const staffCheckSnap = await getDocs(
+            query(collection(db, "shopMembers"), where("staffUid", "==", user.uid))
+          );
+          isStaffAccount = staffCheckSnap.docs.some((d) => {
+            const data = d.data();
+            return String(data.role || "STAFF").toUpperCase() !== "OWNER";
+          });
+        } catch {
+          // ignore if no staff docs
+        }
+      }
+
+      if (isStaffAccount) {
+        $("blocked-title").textContent = "Shop Owner Account Required";
+        $("blocked-message").textContent =
+          (user.email || "This account") +
+          " is registered as a Staff account. Staff members cannot access the Owner Web Dashboard. Please sign in with your Shop Owner Google account.";
+        showScreen("blocked");
+        return;
+      }
+
+      // First-time Shop Owner with no shop yet -> Show Create New Shop onboarding!
+      openCreateShopOnboarding(user);
       return;
     }
 
-    state.ownedShops = shops;
+    if (state.authIntent === "create") {
+      showToast("Welcome back! Opening your existing shop dashboard.");
+    }
+    state.authIntent = "login";
+    state.ownedShops = ownedShops;
     const urlShopId = getRequestedShopIdFromUrl();
-    const matched = shops.find((s) => (s.shopId || s.id) === urlShopId) || shops[0];
+    const matched = ownedShops.find((s) => (s.shopId || s.id) === urlShopId) || ownedShops[0];
     populateHeaderProfile(user);
-    populateShopSelector(shops, matched.shopId || matched.id);
+    populateShopSelector(ownedShops, matched.shopId || matched.id);
     showScreen("dashboard");
     attachShopListeners(matched);
   } catch (err) {
@@ -317,6 +426,173 @@ onAuthStateChanged(auth, async (user) => {
     showScreen("blocked");
   }
 });
+
+function openCreateShopOnboarding(user) {
+  $("create-shop-error-box").classList.add("hidden");
+  $("onboard-google-email").textContent = user.email || user.uid;
+  const ownerInput = $("onboard-owner-name");
+  if (ownerInput && !ownerInput.value.trim()) {
+    ownerInput.value = (user.displayName || "").trim();
+  }
+  showScreen("create-shop");
+}
+
+async function handleCreateNewShop(e) {
+  e.preventDefault();
+  const user = state.user;
+  if (!user) return;
+
+  const errBox = $("create-shop-error-box");
+  const showErr = (msg) => {
+    errBox.textContent = msg;
+    errBox.classList.remove("hidden");
+  };
+  errBox.classList.add("hidden");
+
+  const shopName = ($("onboard-shop-name").value || "").trim();
+  const ownerName = ($("onboard-owner-name").value || "").trim();
+  const mobileNumber = ($("onboard-mobile").value || "").trim();
+  const shopType = ($("onboard-shop-type").value || "Garments & Clothing").trim();
+  const address = ($("onboard-address").value || "").trim();
+  const gstin = ($("onboard-gstin").value || "").trim().toUpperCase();
+
+  if (shopName.length < 2 || shopName.length > 100) {
+    showErr("Please enter a valid Shop Name (2 to 100 characters).");
+    return;
+  }
+  if (ownerName.length < 2 || ownerName.length > 80) {
+    showErr("Please enter the Owner Name.");
+    return;
+  }
+  const digitsCount = mobileNumber.replace(/\D/g, "").length;
+  if (mobileNumber.length < 8 || mobileNumber.length > 20 || digitsCount < 8) {
+    showErr("Please enter a valid Mobile Number (at least 8 digits).");
+    return;
+  }
+  if (gstin && gstin.length > 24) {
+    showErr("GSTIN must be 24 characters or fewer.");
+    return;
+  }
+
+  const submitBtn = $("create-shop-submit-btn");
+  const submitLbl = $("create-shop-submit-label");
+  submitBtn.disabled = true;
+  submitLbl.textContent = "Creating your shop...";
+
+  try {
+    const uid = user.uid;
+    const shopId = `shop_${uid.slice(0, 10)}_${randomAlphaNum(8).toLowerCase()}`;
+
+    // Read live billing config + check if user already used trial
+    let trialDays = 7;
+    let planPriceInr = 299;
+    try {
+      const cfgSnap = await getDoc(doc(db, "appConfig", APP_CONFIG_DOC_ID));
+      if (cfgSnap.exists()) {
+        const cfg = cfgSnap.data();
+        if (Number.isFinite(Number(cfg.trialDays))) trialDays = Math.max(0, Math.min(365, Math.round(Number(cfg.trialDays))));
+        if (Number.isFinite(Number(cfg.planPriceInr)) && Number(cfg.planPriceInr) >= 1) {
+          planPriceInr = Math.round(Number(cfg.planPriceInr));
+        }
+      }
+    } catch {
+      // fallback defaults
+    }
+
+    let existingUserExists = false;
+    let alreadyUsedTrial = false;
+    try {
+      const userSnap = await getDoc(doc(db, "users", uid));
+      if (userSnap.exists()) {
+        existingUserExists = true;
+        alreadyUsedTrial = userSnap.data()?.trialUsed === true;
+      }
+    } catch {
+      // ignore
+    }
+
+    const now = Date.now();
+    const trialDuration = alreadyUsedTrial ? 0 : trialDays * 86400000;
+
+    const shopPayload = {
+      shopId,
+      ownerUid: uid,
+      memberUids: [uid],
+      shopName,
+      ownerName,
+      mobileNumber,
+      address,
+      shopType,
+      staffEnabled: false,
+      allowOutOfStockOverride: false,
+      maxCashierDiscountPct: 15,
+      lowStockDefaultThreshold: 5,
+      scannerIncrementMode: "INCREMENT_QTY",
+      nextInvoiceSeq: 1001,
+      nextSkuSeq: 1,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    if (gstin) shopPayload.gstin = gstin;
+
+    // 1. Create Shop document
+    await setDoc(doc(db, "shops", shopId), shopPayload);
+
+    // 2. Create Subscription document
+    await setDoc(doc(db, "subscriptions", shopId), {
+      shopId,
+      ownerUid: uid,
+      memberUids: [uid],
+      status: trialDuration > 0 ? "TRIAL_ACTIVE" : "TRIAL_EXPIRED",
+      planPriceInr,
+      planDays: 30,
+      trialStartMillis: now,
+      trialExpiryMillis: now + trialDuration,
+      paidStartMillis: 0,
+      paidExpiryMillis: 0,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    // 3. Create or update User Account document
+    if (existingUserExists) {
+      await updateDoc(doc(db, "users", uid), {
+        ownerName,
+        mobileNumber,
+        activeShopId: shopId,
+        trialUsed: true,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(doc(db, "users", uid), {
+        uid,
+        ownerName,
+        mobileNumber,
+        email: String(user.email || "").trim().toLowerCase(),
+        activeShopId: shopId,
+        trialUsed: true,
+        phoneVerified: false,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    const createdShop = { id: shopId, ...shopPayload };
+    state.ownedShops = [createdShop];
+    state.authIntent = "login";
+    populateHeaderProfile(user);
+    populateShopSelector(state.ownedShops, shopId);
+    showScreen("dashboard");
+    attachShopListeners(createdShop);
+    showToast(`Shop "${shopName}" created! Welcome to My Merchant.`);
+  } catch (err) {
+    console.error("Create shop failed:", err);
+    showErr(err?.message || "Could not create shop. Please try again.");
+  } finally {
+    submitBtn.disabled = false;
+    submitLbl.textContent = "Create My Shop & Open Dashboard";
+  }
+}
 
 function populateHeaderProfile(user) {
   const displayName = user.displayName || (user.email ? user.email.split("@")[0] : "Owner");
@@ -436,6 +712,25 @@ function attachShopListeners(shopDoc) {
       () => {}
     )
   );
+
+  // Live Staff Invites (ownerUid scoped — matches Firestore rules)
+  const invitesQ = query(
+    collection(db, "staffInvites"),
+    where("shopId", "==", shopId),
+    where("ownerUid", "==", uid)
+  );
+  state.unsubs.push(
+    onSnapshot(
+      invitesQ,
+      (snap) => {
+        const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        list.sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
+        state.staffInvites = list;
+        if (state.activeTab === "staff") renderStaffTab();
+      },
+      () => {}
+    )
+  );
 }
 
 // ============================================================================
@@ -486,6 +781,7 @@ function renderActiveView() {
     case "sales": renderSalesTab(); break;
     case "products": renderProductsTab(); break;
     case "inventory": renderInventoryTab(); break;
+    case "barcodes": renderBarcodePrintTab(); break;
     case "purchase": renderPurchaseTab(); break;
     case "staff": renderStaffTab(); break;
     case "customers": renderCustomersTab(); break;
@@ -613,14 +909,20 @@ function renderSalesOverviewChart(completedSales) {
     ? `${lineD} L ${points[points.length - 1].x.toFixed(1)} ${(pad.top + innerH).toFixed(1)} L ${points[0].x.toFixed(1)} ${(pad.top + innerH).toFixed(1)} Z`
     : "";
 
+  const dark = isDarkTheme();
+  const gridStroke = dark ? "#2C264A" : "#EDE8F8";
+  const axisTickColor = dark ? "#9E97BE" : "#7D7896";
+  const xLabelColor = dark ? "#B9B2D6" : "#6B6782";
+  const xLabelActiveColor = dark ? "#C4B5FD" : "#6428D9";
+
   let gridLines = "";
   for (let i = 0; i <= yTicks; i++) {
     const val = Math.round((maxVal / yTicks) * i);
     const y = pad.top + innerH - (i / yTicks) * innerH;
     const label = val >= 1000 ? `${(val / 1000).toFixed(val % 1000 === 0 ? 0 : 1)}k` : String(val);
     gridLines += `
-      <line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${width - pad.right}" y2="${y.toFixed(1)}" stroke="#EDE8F8" stroke-dasharray="${i === 0 ? "0" : "4 4"}" stroke-width="1" />
-      <text x="${pad.left - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="#7D7896" font-size="${isCompact ? 10.5 : 11}" font-weight="500">${label}</text>
+      <line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${width - pad.right}" y2="${y.toFixed(1)}" stroke="${gridStroke}" stroke-dasharray="${i === 0 ? "0" : "4 4"}" stroke-width="1" />
+      <text x="${pad.left - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="${axisTickColor}" font-size="${isCompact ? 10.5 : 11}" font-weight="500">${label}</text>
     `;
   }
 
@@ -637,7 +939,7 @@ function renderSalesOverviewChart(completedSales) {
       }
       const anchor = idx === 0 && isCompact ? "start" : idx === points.length - 1 && isCompact ? "end" : "middle";
       const tx = idx === 0 && isCompact ? p.x - 4 : idx === points.length - 1 && isCompact ? p.x + 4 : p.x;
-      return `<text x="${tx.toFixed(1)}" y="${height - 8}" text-anchor="${anchor}" fill="#6B6782" font-size="${isCompact ? 10.5 : 11.5}" font-weight="600" class="chart-x-label" data-idx="${idx}">${escapeHtml(p.label)}</text>`;
+      return `<text x="${tx.toFixed(1)}" y="${height - 8}" text-anchor="${anchor}" fill="${xLabelColor}" font-size="${isCompact ? 10.5 : 11.5}" font-weight="600" class="chart-x-label" data-idx="${idx}">${escapeHtml(p.label)}</text>`;
     })
     .join("");
 
@@ -752,7 +1054,7 @@ function renderSalesOverviewChart(completedSales) {
 
     wrap.querySelectorAll(".chart-x-label").forEach((lbl) => {
       const isSelected = Number(lbl.dataset.idx) === clamped;
-      lbl.setAttribute("fill", isSelected ? "#6428D9" : "#6B6782");
+      lbl.setAttribute("fill", isSelected ? xLabelActiveColor : xLabelColor);
       lbl.setAttribute("font-weight", isSelected ? "800" : "600");
     });
 
@@ -967,9 +1269,14 @@ function renderPaymentDonut(completedSales) {
   const circ = 2 * Math.PI * r;
   const upiDash = grand > 0 ? (upiPct / 100) * circ : 0;
 
+  const dark = isDarkTheme();
+  const trackStroke = dark ? "#362E5C" : "#E8E1FA";
+  const mainTextFill = dark ? "#F3F0FF" : "#14112B";
+  const subTextFill = dark ? "#B9B2D6" : "#6B6782";
+
   $("payment-donut-wrap").innerHTML = `
     <svg viewBox="0 0 160 160" width="162" height="162" aria-label="Payment method split">
-      <circle cx="80" cy="80" r="${r}" fill="none" stroke="#E8E1FA" stroke-width="26" />
+      <circle cx="80" cy="80" r="${r}" fill="none" stroke="${trackStroke}" stroke-width="26" />
       <circle
         cx="80"
         cy="80"
@@ -980,8 +1287,8 @@ function renderPaymentDonut(completedSales) {
         stroke-dasharray="${upiDash.toFixed(1)} ${circ.toFixed(1)}"
         transform="rotate(-90 80 80)"
       />
-      <text x="80" y="77" text-anchor="middle" fill="#14112B" font-size="14" font-weight="800">${grand > 0 ? upiPct + "%" : "0%"}</text>
-      <text x="80" y="94" text-anchor="middle" fill="#6B6782" font-size="10.5" font-weight="600">UPI Share</text>
+      <text x="80" y="77" text-anchor="middle" fill="${mainTextFill}" font-size="14" font-weight="800">${grand > 0 ? upiPct + "%" : "0%"}</text>
+      <text x="80" y="94" text-anchor="middle" fill="${subTextFill}" font-size="10.5" font-weight="600">UPI Share</text>
     </svg>
   `;
 }
@@ -1219,7 +1526,7 @@ function renderInventoryTab() {
 
   const tbody = $("inventory-table-body");
   if (filtered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="7" class="empty-cell">No stock items match this filter.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" class="empty-cell">No stock items match this filter.</td></tr>`;
     return;
   }
 
@@ -1245,10 +1552,192 @@ function renderInventoryTab() {
           <td><strong>${formatNumber(qty)}</strong></td>
           <td>${formatInr(Math.max(0, qty) * (Number(v.sellingPrice) || 0))}</td>
           <td>${health}</td>
+          <td><button type="button" class="btn-outline btn-xs" data-print-variant="${escapeHtml(v.id)}">Print</button></td>
         </tr>
       `;
     })
     .join("");
+
+  tbody.querySelectorAll("[data-print-variant]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const vid = btn.dataset.printVariant;
+      const current = state.barcodeQueue.get(vid) || 0;
+      state.barcodeQueue.set(vid, Math.max(1, current));
+      switchTab("barcodes");
+      showToast("Added to Barcode Print Studio");
+    });
+  });
+}
+
+// ============================================================================
+// TAB 4B: BARCODE PRINT STUDIO (A4 SHEET + THERMAL LABEL ROLL)
+// ============================================================================
+const BARCODE_FORMAT_LABELS = {
+  "a4-3x8": "A4 Sheet 3×8",
+  "a4-4x10": "A4 Sheet 4×10",
+  "thermal-50x25": "Thermal 50×25mm",
+  "thermal-50x38": "Thermal 50×38mm",
+};
+
+function getBarcodePrintOptions() {
+  return {
+    format: state.barcodeFormat,
+    showShop: $("bc-opt-shop") ? $("bc-opt-shop").checked : true,
+    showVariant: $("bc-opt-variant") ? $("bc-opt-variant").checked : true,
+    showPrice: $("bc-opt-price") ? $("bc-opt-price").checked : true,
+  };
+}
+
+function buildBarcodeLabelHtml(variant, opts) {
+  const shopName = state.activeShop?.shopName || "MY MERCHANT";
+  const prodName = variant.productName || "Product";
+  const metaParts = [variant.size, variant.colour].filter((x) => x && x !== "—");
+  const code = String(variant.barcode || variant.sku || "000000").trim();
+  const svg = generateCode128Svg(code, {
+    height: opts.format === "thermal-50x25" ? 36 : 44,
+    quietZone: 10,
+  });
+
+  return `
+    <div class="barcode-label-card">
+      ${opts.showShop ? `<div class="bc-shop-title">${escapeHtml(shopName)}</div>` : ""}
+      <div class="bc-prod-title">${escapeHtml(prodName)}</div>
+      ${opts.showVariant && metaParts.length ? `<div class="bc-meta-line">${escapeHtml(metaParts.join(" • "))}</div>` : ""}
+      <div class="bc-svg-box">${svg}</div>
+      <div class="bc-code-text">${escapeHtml(code)}</div>
+      ${opts.showPrice ? `<div class="bc-price-line">MRP ${formatInr(variant.sellingPrice)}</div>` : ""}
+    </div>
+  `;
+}
+
+function renderBarcodePrintTab() {
+  const activeVariants = state.variants.filter(isVariantActive);
+  const q = (state.barcodeSearch || state.searchQuery || "").toLowerCase();
+  const filtered = activeVariants.filter((v) => {
+    if (!q) return true;
+    return (
+      String(v.productName || "").toLowerCase().includes(q) ||
+      String(v.barcode || "").toLowerCase().includes(q) ||
+      String(v.sku || "").toLowerCase().includes(q) ||
+      String(v.size || "").toLowerCase().includes(q) ||
+      String(v.colour || "").toLowerCase().includes(q)
+    );
+  });
+
+  // Drop stale variant IDs
+  const activeIds = new Set(activeVariants.map((v) => v.id));
+  for (const key of Array.from(state.barcodeQueue.keys())) {
+    if (!activeIds.has(key) || (state.barcodeQueue.get(key) || 0) <= 0) {
+      state.barcodeQueue.delete(key);
+    }
+  }
+
+  const listEl = $("barcode-variant-list");
+  if (!listEl) return;
+
+  if (filtered.length === 0) {
+    listEl.innerHTML = `<div class="empty-mini">No stock variants available. Add a product first to print barcodes.</div>`;
+  } else {
+    listEl.innerHTML = filtered
+      .map((v) => {
+        const copies = state.barcodeQueue.get(v.id) || 0;
+        const code = v.barcode || v.sku || "—";
+        const stockQty = Math.max(0, Number(v.quantity) || 0);
+        return `
+          <div class="barcode-variant-row ${copies > 0 ? "selected" : ""}">
+            <div class="barcode-var-info">
+              <div class="barcode-var-name">${escapeHtml(v.productName || "Item")}</div>
+              <div class="barcode-var-sub">${escapeHtml([v.size, v.colour].filter(Boolean).join(" / "))} • <span class="mono">${escapeHtml(code)}</span> • Stock: ${stockQty}</div>
+            </div>
+            <div class="qty-stepper">
+              <button type="button" class="qty-step-btn" data-bc-dec="${escapeHtml(v.id)}" aria-label="Decrease copies">&minus;</button>
+              <span class="qty-step-val">${copies}</span>
+              <button type="button" class="qty-step-btn" data-bc-inc="${escapeHtml(v.id)}" aria-label="Increase copies">+</button>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+
+    listEl.querySelectorAll("[data-bc-dec]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.bcDec;
+        const next = Math.max(0, (state.barcodeQueue.get(id) || 0) - 1);
+        if (next === 0) state.barcodeQueue.delete(id);
+        else state.barcodeQueue.set(id, next);
+        renderBarcodePrintTab();
+      });
+    });
+
+    listEl.querySelectorAll("[data-bc-inc]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.bcInc;
+        const next = Math.min(200, (state.barcodeQueue.get(id) || 0) + 1);
+        state.barcodeQueue.set(id, next);
+        renderBarcodePrintTab();
+      });
+    });
+  }
+
+  // Render Live Preview
+  const opts = getBarcodePrintOptions();
+  const variantMap = new Map(activeVariants.map((v) => [v.id, v]));
+  const labels = [];
+  let totalCopies = 0;
+
+  for (const [vid, copies] of state.barcodeQueue.entries()) {
+    const v = variantMap.get(vid);
+    if (!v || copies <= 0) continue;
+    totalCopies += copies;
+    const singleHtml = buildBarcodeLabelHtml(v, opts);
+    for (let i = 0; i < copies; i += 1) {
+      labels.push(singleHtml);
+    }
+  }
+
+  $("barcode-total-count").textContent = String(totalCopies);
+  const badge = $("barcode-format-badge");
+  if (badge) badge.textContent = BARCODE_FORMAT_LABELS[opts.format] || opts.format;
+
+  const stage = $("barcode-preview-stage");
+  if (labels.length === 0) {
+    stage.innerHTML = `<div class="empty-mini">Use <strong>+</strong> on any product variant on the left (or click <strong>+1 Each</strong> / <strong>Match Stock</strong>) to preview printable barcodes.</div>`;
+  } else {
+    const previewCap = 60;
+    const previewSlice = labels.slice(0, previewCap).join("");
+    const extraNotice =
+      labels.length > previewCap
+        ? `<div class="empty-mini" style="padding:12px;">Showing first ${previewCap} of ${labels.length} labels in preview. All ${labels.length} labels will be included when printing.</div>`
+        : "";
+    stage.innerHTML = `<div class="barcode-sheet-grid format-${escapeHtml(opts.format)}">${previewSlice}</div>${extraNotice}`;
+  }
+}
+
+function handlePrintBarcodes() {
+  const activeVariants = state.variants.filter(isVariantActive);
+  const variantMap = new Map(activeVariants.map((v) => [v.id, v]));
+  const opts = getBarcodePrintOptions();
+  const labels = [];
+
+  for (const [vid, copies] of state.barcodeQueue.entries()) {
+    const v = variantMap.get(vid);
+    if (!v || copies <= 0) continue;
+    const singleHtml = buildBarcodeLabelHtml(v, opts);
+    for (let i = 0; i < copies; i += 1) {
+      labels.push(singleHtml);
+    }
+  }
+
+  if (labels.length === 0) {
+    showToast("Select at least 1 barcode label to print.", true);
+    return;
+  }
+
+  const printRoot = $("print-only-root");
+  printRoot.innerHTML = `<div class="barcode-sheet-grid format-${escapeHtml(opts.format)}">${labels.join("")}</div>`;
+  setTimeout(() => {
+    window.print();
+  }, 60);
 }
 
 // ============================================================================
@@ -1357,6 +1846,8 @@ function renderStaffTab() {
     <div class="mini-kpi-card"><div class="mini-kpi-label">Staff Generated Revenue</div><div class="mini-kpi-val">${formatInr(totalStaffRevenue)}</div></div>
   `;
 
+  renderStaffInvites();
+
   const grid = $("staff-cards-grid");
   const q = state.searchQuery.toLowerCase();
   const filtered = staffOnly.filter((m) => {
@@ -1372,7 +1863,7 @@ function renderStaffTab() {
   if (filtered.length === 0) {
     const emptyMsg = q
       ? `No staff member matches “${escapeHtml(state.searchQuery)}”.`
-      : `No staff members added yet. Add staff with their profile photo from the My Merchant Android app under Staff Management.`;
+      : `No staff members joined yet. Click “+ Add New Staff” above to generate an invite code.`;
     grid.innerHTML = `<div class="erp-card empty-mini" style="grid-column:1/-1">${emptyMsg}</div>`;
     return;
   }
@@ -1431,6 +1922,75 @@ function renderStaffTab() {
         showToast(nextActive ? "Staff access activated" : "Staff access paused");
       } catch (err) {
         showToast(err?.message || "Could not update staff access", true);
+      }
+    });
+  });
+}
+
+function buildStaffInviteShareText(inv) {
+  const shopName = inv.shopName || state.activeShop?.shopName || "My Merchant Shop";
+  return `You are invited to join ${shopName} on My Merchant app!\n\nStaff Name: ${inv.staffName}\nStaff ID: ${inv.staffCode}\nGoogle Email: ${inv.staffEmail}\nInvite Code: ${inv.inviteCode}\n\nOpen My Merchant Android app → Staff Login → Sign in with ${inv.staffEmail} and enter code ${inv.inviteCode}.`;
+}
+
+function renderStaffInvites() {
+  const section = $("staff-invites-section");
+  const listEl = $("staff-invites-list");
+  const countPill = $("pending-invites-count");
+  if (!section || !listEl) return;
+
+  const pending = state.staffInvites.filter((inv) => String(inv.status || "").toUpperCase() === "PENDING");
+  if (pending.length === 0) {
+    section.classList.add("hidden");
+    listEl.innerHTML = "";
+    return;
+  }
+
+  section.classList.remove("hidden");
+  if (countPill) countPill.textContent = `${pending.length} Pending`;
+
+  listEl.innerHTML = pending
+    .map(
+      (inv) => `
+      <div class="invite-row">
+        <div class="invite-row-main">
+          <div class="invite-row-title">${escapeHtml(inv.staffName || "Staff")} <span style="font-weight:600;color:var(--text-muted)">(${escapeHtml(inv.staffCode || "STAFF")})</span></div>
+          <div class="invite-row-sub">${escapeHtml(inv.staffMobile || "—")} • ${escapeHtml(inv.staffEmail || "—")} • Sent ${formatDateShort(toMillis(inv.createdAt))}</div>
+        </div>
+        <div class="invite-row-actions">
+          <span class="invite-code-chip">${escapeHtml(inv.inviteCode || inv.id)}</span>
+          <button type="button" class="btn-outline btn-xs" data-copy-invite="${escapeHtml(inv.inviteCode || inv.id)}">Copy Code</button>
+          <button type="button" class="btn-outline btn-xs" data-copy-invite-msg="${escapeHtml(inv.inviteCode || inv.id)}">Copy Msg</button>
+          <button type="button" class="btn-danger-outline" data-revoke-invite="${escapeHtml(inv.inviteCode || inv.id)}">Revoke</button>
+        </div>
+      </div>
+    `
+    )
+    .join("");
+
+  listEl.querySelectorAll("[data-copy-invite]").forEach((btn) => {
+    btn.addEventListener("click", () => copyTextToClipboard(btn.dataset.copyInvite, "Invite code copied!"));
+  });
+
+  listEl.querySelectorAll("[data-copy-invite-msg]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const inv = pending.find((x) => (x.inviteCode || x.id) === btn.dataset.copyInviteMsg);
+      if (inv) copyTextToClipboard(buildStaffInviteShareText(inv), "Share message copied!");
+    });
+  });
+
+  listEl.querySelectorAll("[data-revoke-invite]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const code = btn.dataset.revokeInvite;
+      btn.disabled = true;
+      try {
+        await updateDoc(doc(db, "staffInvites", code), {
+          status: "REVOKED",
+          updatedAt: serverTimestamp(),
+        });
+        showToast(`Invite ${code} revoked`);
+      } catch (err) {
+        btn.disabled = false;
+        showToast(err?.message || "Could not revoke invite", true);
       }
     });
   });
@@ -1916,9 +2476,598 @@ function exportSalesCsv() {
 }
 
 // ============================================================================
+// ADD PRODUCT MODAL (SCAN BARCODE [CAMERA + USB] + MANUAL ENTRY)
+// ============================================================================
+function createVariantRowEl(defaults = {}) {
+  const row = document.createElement("div");
+  row.className = "variant-row-card";
+  const defPurchase = defaults.purchasePrice ?? ($("prod-purchase-price")?.value || "");
+  const defSelling = defaults.sellingPrice ?? ($("prod-selling-price")?.value || "");
+
+  row.innerHTML = `
+    <div class="form-field">
+      <label>Size</label>
+      <input type="text" class="var-size" maxlength="24" value="${escapeHtml(defaults.size || "Free")}" placeholder="M, L, XL, Free" />
+    </div>
+    <div class="form-field">
+      <label>Colour</label>
+      <input type="text" class="var-colour" maxlength="40" value="${escapeHtml(defaults.colour || "Standard")}" placeholder="Black, Blue" />
+    </div>
+    <div class="form-field">
+      <label>Purchase ₹</label>
+      <input type="number" class="var-purchase" min="0" step="0.01" value="${escapeHtml(defPurchase)}" placeholder="0" />
+    </div>
+    <div class="form-field">
+      <label>Selling ₹</label>
+      <input type="number" class="var-selling" min="0" step="0.01" value="${escapeHtml(defSelling)}" placeholder="0" />
+    </div>
+    <div class="form-field">
+      <label>Stock Qty</label>
+      <input type="number" class="var-qty" min="0" max="1000000" value="${escapeHtml(defaults.quantity ?? 1)}" />
+    </div>
+    <div class="form-field">
+      <label>Barcode (Auto if blank)</label>
+      <input type="text" class="var-barcode mono" maxlength="64" value="${escapeHtml(defaults.barcode || "")}" placeholder="Auto CODE 128" />
+    </div>
+    <button type="button" class="btn-remove-var" title="Remove variant" aria-label="Remove variant">&times;</button>
+  `;
+
+  row.querySelector(".btn-remove-var").addEventListener("click", () => {
+    const list = $("variant-rows-list");
+    if (list.children.length <= 1) {
+      showToast("At least 1 variant is required.", true);
+      return;
+    }
+    row.remove();
+  });
+  return row;
+}
+
+function resetAddProductForm(prefillBarcode = "") {
+  $("add-product-form").reset();
+  $("add-product-error-box").classList.add("hidden");
+  $("prod-low-stock").value = String(Number(state.activeShop?.lowStockDefaultThreshold) || 5);
+  state.addProductPhotoBase64 = "";
+  const prev = $("prod-photo-preview");
+  prev.innerHTML = "";
+  prev.classList.add("hidden");
+
+  const list = $("variant-rows-list");
+  list.innerHTML = "";
+  list.appendChild(createVariantRowEl({ barcode: prefillBarcode, quantity: 1 }));
+}
+
+function setAddProductMode(mode) {
+  state.addProductMode = mode === "scan" ? "scan" : "manual";
+  $("add-product-mode-tabs").querySelectorAll(".mode-tab-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.addMode === state.addProductMode);
+  });
+  $("add-product-scan-pane").classList.toggle("hidden", state.addProductMode !== "scan");
+  $("add-product-form").classList.toggle("hidden", state.addProductMode !== "manual");
+
+  if (state.addProductMode === "scan") {
+    const usbInput = $("usb-barcode-input");
+    if (usbInput) setTimeout(() => usbInput.focus(), 60);
+  } else {
+    stopWebCameraUi();
+  }
+}
+
+function openAddProductModal(initialMode = "manual") {
+  if (!state.activeShop) {
+    showToast("Please wait for shop data to finish loading.", true);
+    return;
+  }
+  resetAddProductForm("");
+  $("scan-result-panel").classList.add("hidden");
+  $("scan-result-panel").innerHTML = "";
+  $("usb-barcode-input").value = "";
+  setAddProductMode(initialMode);
+  $("add-product-modal-backdrop").classList.remove("hidden");
+}
+
+async function closeAddProductModal() {
+  await stopWebCameraUi();
+  $("add-product-modal-backdrop").classList.add("hidden");
+}
+
+async function stopWebCameraUi() {
+  await stopCameraBarcodeScanner();
+  const wrap = $("camera-viewport-wrap");
+  const startBtn = $("start-camera-scan-btn");
+  const stopBtn = $("stop-camera-scan-btn");
+  const status = $("camera-scan-status");
+  if (wrap) wrap.classList.add("hidden");
+  if (startBtn) startBtn.classList.remove("hidden");
+  if (stopBtn) stopBtn.classList.add("hidden");
+  if (status) status.textContent = "Click Start Camera to scan with phone or laptop webcam.";
+}
+
+async function startWebCameraUi() {
+  const wrap = $("camera-viewport-wrap");
+  const videoEl = $("camera-scan-video");
+  const startBtn = $("start-camera-scan-btn");
+  const stopBtn = $("stop-camera-scan-btn");
+  const status = $("camera-scan-status");
+
+  wrap.classList.remove("hidden");
+  startBtn.classList.add("hidden");
+  stopBtn.classList.remove("hidden");
+  status.textContent = "Starting camera...";
+
+  try {
+    await startCameraBarcodeScanner({
+      videoEl,
+      fallbackContainerId: "camera-html5-region",
+      onStatus: (msg) => {
+        if (status) status.textContent = msg;
+      },
+      onDetected: (code) => {
+        $("usb-barcode-input").value = code;
+        showToast(`Scanned: ${code}`);
+        handleScannedBarcodeLookup(code);
+      },
+    });
+  } catch (err) {
+    await stopWebCameraUi();
+    if (status) status.textContent = err?.message || "Could not start camera.";
+    showToast(err?.message || "Camera scanner unavailable.", true);
+  }
+}
+
+function handleScannedBarcodeLookup(rawCode) {
+  const code = String(rawCode || "").trim();
+  const panel = $("scan-result-panel");
+  if (!code) {
+    showToast("Enter or scan a barcode first.", true);
+    return;
+  }
+
+  const lower = code.toLowerCase();
+  const matched = state.variants.find(
+    (v) =>
+      isVariantActive(v) &&
+      (String(v.barcode || "").trim().toLowerCase() === lower ||
+        String(v.sku || "").trim().toLowerCase() === lower)
+  );
+
+  panel.classList.remove("hidden");
+  if (matched) {
+    panel.classList.add("found-match");
+    const curQty = Number(matched.quantity) || 0;
+    panel.innerHTML = `
+      <div class="scan-match-head">
+        <div>
+          <span class="status-pill status-completed" style="margin-bottom:4px;">Found in Inventory</span>
+          <div style="font-weight:800;font-size:1rem;">${escapeHtml(matched.productName || "Product")}</div>
+          <div style="font-size:0.8rem;color:var(--text-secondary);">
+            ${escapeHtml([matched.size, matched.colour].filter(Boolean).join(" • "))} •
+            <span class="mono">${escapeHtml(matched.barcode || matched.sku)}</span> •
+            Selling: <strong>${formatInr(matched.sellingPrice)}</strong> •
+            Current Stock: <strong>${formatNumber(curQty)}</strong>
+          </div>
+        </div>
+      </div>
+      <div class="scan-restock-row">
+        <label for="quick-restock-qty" style="font-size:0.8rem;font-weight:700;">Add Stock Qty:</label>
+        <input type="number" id="quick-restock-qty" min="1" max="100000" value="1" />
+        <button type="button" id="quick-restock-submit-btn" class="btn-green">+ Add Stock Now</button>
+        <button type="button" id="quick-restock-print-btn" class="btn-outline">Print Barcode</button>
+      </div>
+    `;
+
+    $("quick-restock-submit-btn").addEventListener("click", async () => {
+      const addQty = Math.round(Number($("quick-restock-qty").value) || 0);
+      if (addQty < 1) {
+        showToast("Enter a valid quantity to add.", true);
+        return;
+      }
+      await handleQuickRestockVariant(matched, addQty);
+    });
+
+    $("quick-restock-print-btn").addEventListener("click", async () => {
+      state.barcodeQueue.set(matched.id, Math.max(1, state.barcodeQueue.get(matched.id) || 1));
+      await closeAddProductModal();
+      switchTab("barcodes");
+      showToast("Added to Barcode Print Studio");
+    });
+  } else {
+    panel.classList.remove("found-match");
+    panel.innerHTML = `
+      <div class="scan-match-head">
+        <div>
+          <span class="status-pill status-warning" style="margin-bottom:4px;">New Barcode</span>
+          <div style="font-weight:800;font-size:0.96rem;">Barcode <span class="mono">${escapeHtml(code)}</span> is not in stock yet.</div>
+          <div style="font-size:0.8rem;color:var(--text-secondary);">Click below to add this as a new product with the barcode pre-filled.</div>
+        </div>
+        <button type="button" id="use-scanned-barcode-btn" class="btn-green">Create Product with Barcode &rarr;</button>
+      </div>
+    `;
+    $("use-scanned-barcode-btn").addEventListener("click", () => {
+      const firstBarcodeInput = $("variant-rows-list").querySelector(".var-barcode");
+      if (firstBarcodeInput) firstBarcodeInput.value = code;
+      setAddProductMode("manual");
+      $("prod-name").focus();
+      showToast(`Barcode ${code} filled into Manual Entry`);
+    });
+  }
+}
+
+async function handleQuickRestockVariant(variant, addQty) {
+  const shop = state.activeShop;
+  const user = state.user;
+  if (!shop || !user) return;
+
+  const btn = $("quick-restock-submit-btn");
+  if (btn) btn.disabled = true;
+
+  try {
+    const shopId = shop.shopId || shop.id;
+    const ownerUid = shop.ownerUid || user.uid;
+    const memberUids = Array.isArray(shop.memberUids) && shop.memberUids.length ? shop.memberUids : [ownerUid];
+    const oldQty = Math.round(Number(variant.quantity) || 0);
+    const newQty = oldQty + addQty;
+
+    const batch = writeBatch(db);
+    batch.update(doc(db, "productVariants", variant.id), {
+      quantity: newQty,
+      updatedAt: serverTimestamp(),
+    });
+    const movRef = doc(collection(db, "stockMovements"));
+    batch.set(movRef, {
+      shopId,
+      ownerUid,
+      memberUids,
+      variantId: variant.id,
+      productName: String(variant.productName || "Item").slice(0, 120),
+      variantLabel: `${variant.size || "Free"} / ${variant.colour || "Standard"}`.slice(0, 80),
+      sku: String(variant.sku || "SKU-000").slice(0, 64),
+      movementType: "MANUAL_ADJUSTMENT",
+      previousQty: oldQty,
+      quantityChange: addQty,
+      newQty,
+      reason: "Web Barcode Scan Quick Restock",
+      userId: user.uid,
+      referenceId: String(variant.productId || variant.id).slice(0, 128),
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+
+    showToast(`Added +${addQty} stock to ${variant.productName} (Total: ${newQty})`);
+    handleScannedBarcodeLookup(variant.barcode || variant.sku);
+  } catch (err) {
+    console.error("Quick restock failed:", err);
+    showToast(err?.message || "Could not update stock.", true);
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function handleAddProductSubmit(e) {
+  e.preventDefault();
+  const shop = state.activeShop;
+  const user = state.user;
+  if (!shop || !user) return;
+
+  const errBox = $("add-product-error-box");
+  const showErr = (msg) => {
+    errBox.textContent = msg;
+    errBox.classList.remove("hidden");
+  };
+  errBox.classList.add("hidden");
+
+  const name = ($("prod-name").value || "").trim();
+  const category = ($("prod-category").value || "").trim();
+  const gender = ($("prod-gender").value || "Unisex").trim();
+  const brand = ($("prod-brand").value || "").trim();
+  const fabric = ($("prod-fabric").value || "").trim();
+  const supplierName = ($("prod-supplier").value || "").trim();
+  const description = ($("prod-description").value || "").trim();
+  const defaultPurchase = Math.max(0, Number($("prod-purchase-price").value) || 0);
+  const defaultSelling = Math.max(0, Number($("prod-selling-price").value) || 0);
+  const lowStockThreshold = Math.max(0, Math.min(10000, Math.round(Number($("prod-low-stock").value) || 5)));
+
+  if (name.length < 1 || name.length > 120) {
+    showErr("Please enter a valid Product Name.");
+    return;
+  }
+  if (category.length < 1 || category.length > 60) {
+    showErr("Please enter a Product Category (e.g. Shirts, Jeans, General).");
+    return;
+  }
+  if (defaultSelling <= 0 && !Array.from($("variant-rows-list").querySelectorAll(".var-selling")).some((i) => Number(i.value) > 0)) {
+    showErr("Please enter a Selling Price greater than ₹0.");
+    return;
+  }
+
+  const rowEls = Array.from($("variant-rows-list").querySelectorAll(".variant-row-card"));
+  if (rowEls.length === 0) {
+    showErr("Add at least 1 stock variant.");
+    return;
+  }
+
+  const submitBtn = $("add-product-submit-btn");
+  submitBtn.disabled = true;
+  submitBtn.textContent = "Saving...";
+
+  try {
+    const shopId = shop.shopId || shop.id;
+    const ownerUid = shop.ownerUid || user.uid;
+    const memberUids = Array.isArray(shop.memberUids) && shop.memberUids.length ? shop.memberUids : [ownerUid];
+
+    let nextSeq = Math.max(1, Math.round(Number(shop.nextSkuSeq) || 1));
+    const baseSku = generateBaseSku(category, name, nextSeq);
+    const productRef = doc(collection(db, "products"));
+    const productId = productRef.id;
+
+    const productPayload = {
+      shopId,
+      ownerUid,
+      memberUids,
+      name,
+      category,
+      gender,
+      brand,
+      fabric,
+      pattern: "",
+      description,
+      supplierName,
+      purchasePrice: defaultPurchase,
+      defaultSellingPrice: defaultSelling,
+      baseSku,
+      active: true,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    if (state.addProductPhotoBase64) {
+      productPayload.photoBase64 = state.addProductPhotoBase64;
+    }
+
+    const batch = writeBatch(db);
+    batch.set(productRef, productPayload);
+
+    const createdVariantIds = [];
+    for (const rowEl of rowEls) {
+      const size = (rowEl.querySelector(".var-size").value || "Free").trim().slice(0, 24) || "Free";
+      const colour = (rowEl.querySelector(".var-colour").value || "Standard").trim().slice(0, 40) || "Standard";
+      const vPurchase = Math.max(0, Number(rowEl.querySelector(".var-purchase").value) || defaultPurchase);
+      const vSelling = Math.max(0, Number(rowEl.querySelector(".var-selling").value) || defaultSelling);
+      const vQty = Math.max(0, Math.min(1000000, Math.round(Number(rowEl.querySelector(".var-qty").value) || 0)));
+      const rawBc = (rowEl.querySelector(".var-barcode").value || "").trim().slice(0, 64);
+
+      const sku = generateVariantSku(category, colour, size, nextSeq);
+      const barcode = rawBc.length >= 4 ? rawBc : generateInternalBarcode(shopId, nextSeq);
+      const barcodeFormat = detectBarcodeFormat(barcode);
+      nextSeq += 1;
+
+      const variantRef = doc(collection(db, "productVariants"));
+      createdVariantIds.push(variantRef.id);
+
+      const variantPayload = {
+        shopId,
+        ownerUid,
+        memberUids,
+        productId,
+        productName: name,
+        category,
+        colour,
+        size,
+        sku,
+        barcode,
+        barcodeFormat,
+        purchasePrice: vPurchase,
+        weightedAvgCost: vPurchase,
+        sellingPrice: vSelling,
+        quantity: vQty,
+        lowStockThreshold,
+        archived: false,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      if (state.addProductPhotoBase64) {
+        variantPayload.photoBase64 = state.addProductPhotoBase64;
+      }
+
+      batch.set(variantRef, variantPayload);
+
+      if (vQty > 0) {
+        const movRef = doc(collection(db, "stockMovements"));
+        batch.set(movRef, {
+          shopId,
+          ownerUid,
+          memberUids,
+          variantId: variantRef.id,
+          productName: name,
+          variantLabel: `${size} / ${colour}`.slice(0, 80),
+          sku,
+          movementType: "OPENING_STOCK",
+          previousQty: 0,
+          quantityChange: vQty,
+          newQty: vQty,
+          reason: "Opening Stock (Owner Web Dashboard)",
+          userId: user.uid,
+          referenceId: productId,
+          createdAt: serverTimestamp(),
+        });
+      }
+    }
+
+    batch.update(doc(db, "shops", shopId), {
+      nextSkuSeq: nextSeq,
+      updatedAt: serverTimestamp(),
+    });
+
+    await batch.commit();
+
+    // Pre-queue the newly added variants in Barcode Print Studio for convenience
+    createdVariantIds.forEach((vid) => {
+      state.barcodeQueue.set(vid, 1);
+    });
+
+    await closeAddProductModal();
+    showToast(`Product "${name}" added with ${createdVariantIds.length} variant(s)!`);
+  } catch (err) {
+    console.error("Add product failed:", err);
+    showErr(err?.message || "Could not save product. Please check fields and try again.");
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.textContent = "Save Product";
+  }
+}
+
+// ============================================================================
+// ADD NEW STAFF MODAL (GENERATES STAFF INVITE CODE)
+// ============================================================================
+function openAddStaffModal() {
+  if (!state.activeShop) {
+    showToast("Please wait for shop data to load.", true);
+    return;
+  }
+  $("add-staff-form").reset();
+  $("add-staff-error-box").classList.add("hidden");
+  $("add-staff-form").classList.remove("hidden");
+  $("staff-invite-success").classList.add("hidden");
+  state.addStaffPhotoBase64 = "";
+  state.lastGeneratedInvite = null;
+  const prev = $("staff-photo-preview");
+  prev.innerHTML = "";
+  prev.classList.add("hidden");
+  $("add-staff-modal-backdrop").classList.remove("hidden");
+  setTimeout(() => $("staff-input-name")?.focus(), 50);
+}
+
+function closeAddStaffModal() {
+  $("add-staff-modal-backdrop").classList.add("hidden");
+}
+
+async function handleAddStaffSubmit(e) {
+  e.preventDefault();
+  const shop = state.activeShop;
+  const user = state.user;
+  if (!shop || !user) return;
+
+  const errBox = $("add-staff-error-box");
+  const showErr = (msg) => {
+    errBox.textContent = msg;
+    errBox.classList.remove("hidden");
+  };
+  errBox.classList.add("hidden");
+
+  const staffName = ($("staff-input-name").value || "").trim();
+  const staffMobile = ($("staff-input-mobile").value || "").trim();
+  const staffEmail = ($("staff-input-email").value || "").trim().toLowerCase();
+
+  if (staffName.length < 2 || staffName.length > 80) {
+    showErr("Please enter the staff member's full name.");
+    return;
+  }
+  if (staffMobile.length < 8 || staffMobile.length > 20 || staffMobile.replace(/\D/g, "").length < 8) {
+    showErr("Please enter a valid mobile number (at least 8 digits).");
+    return;
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(staffEmail) || staffEmail.length > 160) {
+    showErr("Please enter a valid Google email address for the staff member.");
+    return;
+  }
+
+  const submitBtn = $("add-staff-submit-btn");
+  submitBtn.disabled = true;
+  submitBtn.textContent = "Generating...";
+
+  try {
+    const shopId = shop.shopId || shop.id;
+    const shopName = String(shop.shopName || "My Merchant Shop").slice(0, 100);
+    const inviteCode = `MM${randomAlphaNum(6)}`;
+    const staffCode = `STF-${randomDigits(4)}`;
+
+    const invitePayload = {
+      inviteCode,
+      staffCode,
+      shopId,
+      shopName,
+      ownerUid: user.uid,
+      staffName,
+      staffMobile,
+      staffEmail,
+      role: "STAFF",
+      status: "PENDING",
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    if (state.addStaffPhotoBase64) {
+      invitePayload.photoBase64 = state.addStaffPhotoBase64;
+    }
+
+    await setDoc(doc(db, "staffInvites", inviteCode), invitePayload);
+
+    if (shop.staffEnabled === false) {
+      await updateDoc(doc(db, "shops", shopId), {
+        staffEnabled: true,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    state.lastGeneratedInvite = invitePayload;
+    $("invite-success-title").textContent = `Invite Ready for ${staffName}`;
+    $("invite-generated-code").textContent = inviteCode;
+    $("invite-generated-staffcode").textContent = `Staff ID: ${staffCode}`;
+    $("add-staff-form").classList.add("hidden");
+    $("staff-invite-success").classList.remove("hidden");
+    showToast(`Staff invite ${inviteCode} created!`);
+  } catch (err) {
+    console.error("Create staff invite failed:", err);
+    showErr(err?.message || "Could not create staff invite.");
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.textContent = "Generate Staff Invite";
+  }
+}
+
+// ============================================================================
+// HELP & SUPPORT MODAL (Email + Instagram Only)
+// ============================================================================
+function openSupportModal() {
+  $("owner-dropdown")?.classList.add("hidden");
+  closeMobileSidebar();
+  $("support-modal-backdrop").classList.remove("hidden");
+}
+
+function closeSupportModal() {
+  $("support-modal-backdrop").classList.add("hidden");
+}
+
+// ============================================================================
 // EVENT BINDINGS
 // ============================================================================
-$("owner-google-signin-btn").addEventListener("click", handleOwnerSignIn);
+// Initialize theme label state on boot
+applyTheme(isDarkTheme() ? "dark" : "light");
+
+document.querySelectorAll(".theme-toggle-trigger").forEach((btn) => {
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    $("owner-dropdown")?.classList.add("hidden");
+    toggleTheme();
+  });
+});
+
+document.querySelectorAll(".support-open-trigger").forEach((btn) => {
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    openSupportModal();
+  });
+});
+
+$("support-modal-close").addEventListener("click", closeSupportModal);
+$("support-modal-backdrop").addEventListener("click", (e) => {
+  if (e.target === $("support-modal-backdrop")) closeSupportModal();
+});
+$("copy-support-email-btn").addEventListener("click", () => {
+  copyTextToClipboard(SUPPORT_EMAIL, `Copied ${SUPPORT_EMAIL}`);
+});
+
+$("owner-google-signin-btn").addEventListener("click", () => handleOwnerSignIn("login"));
+$("owner-create-shop-signin-btn").addEventListener("click", () => handleOwnerSignIn("create"));
+$("onboard-switch-account-btn").addEventListener("click", handleSignOut);
+$("create-shop-form").addEventListener("submit", handleCreateNewShop);
 $("blocked-signout-btn").addEventListener("click", handleSignOut);
 $("signout-btn").addEventListener("click", handleSignOut);
 
@@ -1949,8 +3098,140 @@ document.addEventListener("click", () => $("owner-dropdown").classList.add("hidd
 $("shop-selector").addEventListener("change", (e) => {
   const selected = state.ownedShops.find((s) => (s.shopId || s.id) === e.target.value);
   if (selected) {
+    state.barcodeQueue.clear();
     attachShopListeners(selected);
     showToast(`Switched to ${selected.shopName || "Shop"}`);
+  }
+});
+
+// Add Product triggers & events
+$("quick-add-product-btn").addEventListener("click", () => openAddProductModal("manual"));
+document.querySelectorAll(".open-add-product-manual").forEach((btn) => {
+  btn.addEventListener("click", () => openAddProductModal("manual"));
+});
+document.querySelectorAll(".open-add-product-scan").forEach((btn) => {
+  btn.addEventListener("click", () => openAddProductModal("scan"));
+});
+$("add-product-mode-tabs").addEventListener("click", (e) => {
+  const btn = e.target.closest(".mode-tab-btn");
+  if (!btn) return;
+  setAddProductMode(btn.dataset.addMode);
+});
+$("add-product-modal-close").addEventListener("click", closeAddProductModal);
+$("add-product-cancel-btn").addEventListener("click", closeAddProductModal);
+$("add-product-modal-backdrop").addEventListener("click", (e) => {
+  if (e.target === $("add-product-modal-backdrop")) closeAddProductModal();
+});
+$("add-variant-row-btn").addEventListener("click", () => {
+  $("variant-rows-list").appendChild(createVariantRowEl());
+});
+$("add-product-form").addEventListener("submit", handleAddProductSubmit);
+
+$("usb-barcode-lookup-btn").addEventListener("click", () => {
+  handleScannedBarcodeLookup($("usb-barcode-input").value);
+});
+$("usb-barcode-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    handleScannedBarcodeLookup(e.target.value);
+  }
+});
+$("start-camera-scan-btn").addEventListener("click", startWebCameraUi);
+$("stop-camera-scan-btn").addEventListener("click", stopWebCameraUi);
+
+$("prod-photo-input").addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  const prev = $("prod-photo-preview");
+  if (!file) {
+    state.addProductPhotoBase64 = "";
+    prev.innerHTML = "";
+    prev.classList.add("hidden");
+    return;
+  }
+  try {
+    const raw = await compressImageFileToBase64(file, 480, 0.72);
+    state.addProductPhotoBase64 = raw;
+    prev.innerHTML = `<img src="data:image/jpeg;base64,${raw}" alt="Product preview" />`;
+    prev.classList.remove("hidden");
+  } catch (err) {
+    showToast(err?.message || "Could not process image", true);
+    e.target.value = "";
+  }
+});
+
+// Barcode Print Studio events
+$("barcode-format-select").addEventListener("change", (e) => {
+  state.barcodeFormat = e.target.value;
+  renderBarcodePrintTab();
+});
+["bc-opt-shop", "bc-opt-variant", "bc-opt-price"].forEach((id) => {
+  $(id)?.addEventListener("change", renderBarcodePrintTab);
+});
+$("barcode-variant-search").addEventListener("input", (e) => {
+  state.barcodeSearch = (e.target.value || "").trim();
+  renderBarcodePrintTab();
+});
+$("bc-select-all-btn").addEventListener("click", () => {
+  const q = state.barcodeSearch.toLowerCase();
+  state.variants
+    .filter(isVariantActive)
+    .filter((v) => !q || String(v.productName || "").toLowerCase().includes(q) || String(v.barcode || "").toLowerCase().includes(q))
+    .forEach((v) => {
+      state.barcodeQueue.set(v.id, (state.barcodeQueue.get(v.id) || 0) + 1);
+    });
+  renderBarcodePrintTab();
+});
+$("bc-match-stock-btn").addEventListener("click", () => {
+  state.barcodeQueue.clear();
+  state.variants.filter(isVariantActive).forEach((v) => {
+    const qty = Math.min(100, Math.max(0, Math.round(Number(v.quantity) || 0)));
+    if (qty > 0) state.barcodeQueue.set(v.id, qty);
+  });
+  renderBarcodePrintTab();
+});
+$("bc-clear-btn").addEventListener("click", () => {
+  state.barcodeQueue.clear();
+  renderBarcodePrintTab();
+});
+$("print-barcodes-btn").addEventListener("click", handlePrintBarcodes);
+
+// Add Staff events
+$("open-add-staff-btn").addEventListener("click", openAddStaffModal);
+$("add-staff-modal-close").addEventListener("click", closeAddStaffModal);
+$("add-staff-cancel-btn").addEventListener("click", closeAddStaffModal);
+$("add-staff-modal-backdrop").addEventListener("click", (e) => {
+  if (e.target === $("add-staff-modal-backdrop")) closeAddStaffModal();
+});
+$("add-staff-form").addEventListener("submit", handleAddStaffSubmit);
+$("copy-invite-code-btn").addEventListener("click", () => {
+  if (state.lastGeneratedInvite) {
+    copyTextToClipboard(state.lastGeneratedInvite.inviteCode, "Invite code copied!");
+  }
+});
+$("copy-invite-msg-btn").addEventListener("click", () => {
+  if (state.lastGeneratedInvite) {
+    copyTextToClipboard(buildStaffInviteShareText(state.lastGeneratedInvite), "Share message copied!");
+  }
+});
+$("add-another-staff-btn").addEventListener("click", openAddStaffModal);
+
+$("staff-photo-input").addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  const prev = $("staff-photo-preview");
+  if (!file) {
+    state.addStaffPhotoBase64 = "";
+    prev.innerHTML = "";
+    prev.classList.add("hidden");
+    return;
+  }
+  try {
+    const raw = await compressImageFileToBase64(file, 360, 0.72);
+    state.addStaffPhotoBase64 = raw;
+    prev.innerHTML = `<img src="data:image/jpeg;base64,${raw}" alt="Staff preview" />`;
+    prev.classList.remove("hidden");
+  } catch (err) {
+    showToast(err?.message || "Could not process photo", true);
+    e.target.value = "";
   }
 });
 
@@ -2270,9 +3551,8 @@ $("inv-alert-box-btn").addEventListener("click", () => {
 });
 
 $("notif-bell-btn").addEventListener("click", openStockAlertsModal);
-$("quick-sales-btn").addEventListener("click", () => switchTab("sales"));
+$("quick-barcode-btn").addEventListener("click", () => switchTab("barcodes"));
 $("quick-export-btn").addEventListener("click", exportSalesCsv);
-$("quick-inventory-btn").addEventListener("click", () => switchTab("inventory"));
 $("quick-settings-btn").addEventListener("click", () => switchTab("settings"));
 $("export-sales-csv-btn").addEventListener("click", exportSalesCsv);
 $("reports-export-btn").addEventListener("click", exportSalesCsv);
@@ -2280,4 +3560,13 @@ $("reports-export-btn").addEventListener("click", exportSalesCsv);
 $("detail-modal-close").addEventListener("click", closeModal);
 $("detail-modal-backdrop").addEventListener("click", (e) => {
   if (e.target === $("detail-modal-backdrop")) closeModal();
+});
+
+// Close any open modal with Escape key
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if (!$("add-product-modal-backdrop").classList.contains("hidden")) closeAddProductModal();
+  if (!$("add-staff-modal-backdrop").classList.contains("hidden")) closeAddStaffModal();
+  if (!$("support-modal-backdrop").classList.contains("hidden")) closeSupportModal();
+  if (!$("detail-modal-backdrop").classList.contains("hidden")) closeModal();
 });

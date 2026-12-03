@@ -11,6 +11,17 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("my_merchant_shopweb_theme");
+        var theme = saved === "dark" || saved === "light"
+          ? saved
+          : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        document.documentElement.setAttribute("data-theme", theme);
+      } catch (e) {}
+    })();
+  </script>
 </head>
 <body>
   <!-- Toast Notification Stack -->
@@ -20,6 +31,19 @@
   <!-- OWNER LOGIN SCREEN (Strictly Shop Owner Only)                         -->
   <!-- ===================================================================== -->
   <main id="auth-screen" class="auth-screen">
+    <button type="button" class="auth-theme-toggle theme-toggle-trigger" title="Toggle Dark / Light Mode" aria-label="Toggle Dark or Light Mode">
+      <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="4"></circle>
+        <path d="M12 2v2"></path><path d="M12 20v2"></path>
+        <path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path>
+        <path d="M2 12h2"></path><path d="M20 12h2"></path>
+        <path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path>
+      </svg>
+      <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+      </svg>
+    </button>
+
     <section class="auth-card">
       <div class="auth-logo-box">
         <img src="./my-merchant-logo.png" alt="My Merchant Logo" />
@@ -48,9 +72,114 @@
         <span id="owner-signin-label">Shop Owner Login</span>
       </button>
 
+      <div class="auth-divider"><span>New to My Merchant?</span></div>
+
+      <button type="button" id="owner-create-shop-signin-btn" class="btn-create-shop-secondary">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"></path>
+          <path d="M4 12v8a2 2 0 0 0 2 2h7"></path>
+          <path d="M2 7h20"></path>
+          <path d="M19 15v6"></path>
+          <path d="M16 18h6"></path>
+        </svg>
+        <span id="owner-create-shop-label">Create New Shop Account</span>
+      </button>
+      <p class="auth-sub-note">First-time shop owners can sign up with Google and launch their shop right here.</p>
+
       <div class="auth-powered-footer">
         <img src="./sarfu-tech-logo.png" alt="Sarfu Tech" class="auth-sarfu-logo" />
         <span>Powered By <strong>Sarfu Tech</strong></span>
+        <span class="footer-dot">&bull;</span>
+        <button type="button" class="auth-support-link support-open-trigger">Help &amp; Support</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- CREATE NEW SHOP ONBOARDING SCREEN (First-Time Owners Only)            -->
+  <!-- ===================================================================== -->
+  <main id="create-shop-screen" class="auth-screen hidden">
+    <button type="button" class="auth-theme-toggle theme-toggle-trigger" title="Toggle Dark / Light Mode" aria-label="Toggle Dark or Light Mode">
+      <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="4"></circle>
+        <path d="M12 2v2"></path><path d="M12 20v2"></path>
+        <path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path>
+        <path d="M2 12h2"></path><path d="M20 12h2"></path>
+        <path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path>
+      </svg>
+      <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+      </svg>
+    </button>
+
+    <section class="auth-card onboarding-card">
+      <div class="onboarding-head">
+        <div class="auth-logo-box compact-logo">
+          <img src="./my-merchant-logo.png" alt="My Merchant Logo" />
+        </div>
+        <div class="onboarding-head-text">
+          <div class="auth-eyebrow" style="margin-bottom:4px;">FIRST-TIME SHOP SETUP</div>
+          <h1 class="auth-title" style="font-size:1.45rem;">Create Your Shop</h1>
+          <p class="onboarding-account-pill">
+            Signed in as <strong id="onboard-google-email"></strong>
+            <button type="button" id="onboard-switch-account-btn" class="link-btn" style="margin-left:6px;">Switch</button>
+          </p>
+        </div>
+      </div>
+
+      <div id="create-shop-error-box" class="alert-box alert-danger hidden" role="alert"></div>
+
+      <form id="create-shop-form" class="erp-form" novalidate>
+        <div class="form-grid-2">
+          <div class="form-field">
+            <label for="onboard-shop-name">Shop Name <span class="req">*</span></label>
+            <input type="text" id="onboard-shop-name" maxlength="100" required placeholder="e.g. Royal Vastra Garments" />
+          </div>
+          <div class="form-field">
+            <label for="onboard-owner-name">Owner Name <span class="req">*</span></label>
+            <input type="text" id="onboard-owner-name" maxlength="80" required placeholder="Your full name" />
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-field">
+            <label for="onboard-mobile">Mobile Number <span class="req">*</span></label>
+            <input type="tel" id="onboard-mobile" maxlength="20" required placeholder="10-digit mobile number" />
+          </div>
+          <div class="form-field">
+            <label for="onboard-shop-type">Shop Category <span class="req">*</span></label>
+            <select id="onboard-shop-type" required>
+              <option value="Garments & Clothing">Garments &amp; Clothing</option>
+              <option value="Footwear Store">Footwear Store</option>
+              <option value="Kirana / Grocery">Kirana / Grocery</option>
+              <option value="Electronics & Mobile">Electronics &amp; Mobile</option>
+              <option value="Cosmetics & Beauty">Cosmetics &amp; Beauty</option>
+              <option value="Jewellery & Accessories">Jewellery &amp; Accessories</option>
+              <option value="Hardware & Electricals">Hardware &amp; Electricals</option>
+              <option value="Pharmacy / Medical">Pharmacy / Medical</option>
+              <option value="General Retail">General Retail</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="onboard-address">Shop Address</label>
+          <input type="text" id="onboard-address" maxlength="240" placeholder="Street, Market, City (Optional)" />
+        </div>
+
+        <div class="form-field">
+          <label for="onboard-gstin">GSTIN (Optional)</label>
+          <input type="text" id="onboard-gstin" maxlength="24" placeholder="e.g. 22AAAAA0000A1Z5" style="text-transform:uppercase;" />
+        </div>
+
+        <button type="submit" id="create-shop-submit-btn" class="btn-google-signin" style="margin-top:6px;">
+          <span id="create-shop-submit-label">Create My Shop &amp; Open Dashboard</span>
+        </button>
+      </form>
+
+      <div class="auth-powered-footer">
+        <span>Your shop automatically syncs with the My Merchant Android app.</span>
       </div>
     </section>
   </main>
@@ -137,6 +266,18 @@
           <span id="nav-lowstock-badge" class="nav-pill-badge hidden">0</span>
         </button>
 
+        <button type="button" class="nav-link" data-tab="barcodes">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 5v14"></path>
+            <path d="M7 5v14"></path>
+            <path d="M10 5v14"></path>
+            <path d="M14 5v14"></path>
+            <path d="M17 5v14"></path>
+            <path d="M21 5v14"></path>
+          </svg>
+          <span>Barcode Print</span>
+        </button>
+
         <button type="button" class="nav-link" data-tab="purchase">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="8" cy="21" r="1"></circle>
@@ -205,6 +346,14 @@
       </nav>
 
       <div class="sidebar-footer">
+        <button type="button" id="sidebar-support-btn" class="sidebar-support-btn support-open-trigger">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle>
+            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+            <path d="M12 17h.01"></path>
+          </svg>
+          <span>Help &amp; Support</span>
+        </button>
         <div class="sidebar-powered">Powered By Sarfu Tech</div>
       </div>
     </aside>
@@ -235,7 +384,27 @@
 
         <div class="topbar-right">
           <div class="topbar-actions-group">
-            <button type="button" id="notif-bell-btn" class="topbar-icon-btn" title="Stock &amp; Business Alerts" aria-label="Alerts">
+            <button type="button" id="theme-toggle-btn" class="topbar-icon-btn theme-toggle-trigger keep-mobile" title="Toggle Dark / Light Mode" aria-label="Toggle Dark or Light Mode">
+              <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="4"></circle>
+                <path d="M12 2v2"></path><path d="M12 20v2"></path>
+                <path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path>
+                <path d="M2 12h2"></path><path d="M20 12h2"></path>
+                <path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path>
+              </svg>
+              <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+              </svg>
+            </button>
+
+            <button type="button" id="quick-add-product-btn" class="topbar-icon-btn topbar-primary-btn keep-mobile" title="Add Product (Scan or Manual)" aria-label="Add Product">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+            </button>
+
+            <button type="button" id="notif-bell-btn" class="topbar-icon-btn keep-mobile" title="Stock &amp; Business Alerts" aria-label="Alerts">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
                 <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
@@ -243,26 +412,17 @@
               <span id="notif-dot" class="notif-dot hidden"></span>
             </button>
 
-            <button type="button" id="quick-sales-btn" class="topbar-icon-btn" title="View POS / Sales" aria-label="POS Sales">
+            <button type="button" id="quick-barcode-btn" class="topbar-icon-btn" title="Barcode Print Studio" aria-label="Barcode Print Studio">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-                <line x1="12" y1="5" x2="12" y2="19"></line>
-                <line x1="5" y1="12" x2="19" y2="12"></line>
+                <path d="M3 5v14"></path><path d="M7 5v14"></path><path d="M11 5v14"></path><path d="M15 5v14"></path><path d="M19 5v14"></path>
               </svg>
             </button>
 
             <button type="button" id="quick-export-btn" class="topbar-icon-btn" title="Export Sales CSV" aria-label="Export CSV">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="3" y="3" width="18" height="18" rx="3"></rect>
-                <line x1="12" y1="8" x2="12" y2="16"></line>
-                <line x1="8" y1="12" x2="16" y2="12"></line>
-              </svg>
-            </button>
-
-            <button type="button" id="quick-inventory-btn" class="topbar-icon-btn" title="Inventory Overview" aria-label="Inventory">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"></path>
-                <path d="m3.3 7 8.7 5 8.7-5"></path>
-                <path d="M12 22V12"></path>
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
               </svg>
             </button>
 
@@ -300,6 +460,8 @@
               </div>
               <button type="button" class="dropdown-item" data-jump-tab="settings">Shop Settings</button>
               <button type="button" class="dropdown-item" data-jump-tab="subscription">Plan &amp; Subscription</button>
+              <button type="button" id="dropdown-support-btn" class="dropdown-item support-open-trigger">Help &amp; Support</button>
+              <button type="button" id="dropdown-theme-btn" class="dropdown-item theme-toggle-trigger">Switch Dark / Light Mode</button>
               <div class="dropdown-divider"></div>
               <button type="button" id="signout-btn" class="dropdown-item dropdown-danger">Sign Out</button>
             </div>
@@ -561,6 +723,9 @@
               <select id="products-category-filter" class="erp-select" aria-label="Filter by category">
                 <option value="ALL">All Categories</option>
               </select>
+              <button type="button" class="btn-outline" data-jump-tab="barcodes">Print Barcodes</button>
+              <button type="button" id="products-scan-btn" class="btn-outline open-add-product-scan">Scan Barcode</button>
+              <button type="button" id="products-add-btn" class="btn-green open-add-product-manual">+ Add Product</button>
             </div>
           </div>
 
@@ -593,11 +758,15 @@
               <h1 class="page-heading">Inventory &amp; Stock Alerts</h1>
               <p class="page-sub">Variant-level barcode stock monitoring, restock thresholds, and stock valuation.</p>
             </div>
-            <div class="pill-filter-group" id="inventory-filter-pills">
-              <button type="button" class="pill-filter active" data-inv-filter="ALL">All</button>
-              <button type="button" class="pill-filter" data-inv-filter="OUT">Out of Stock</button>
-              <button type="button" class="pill-filter" data-inv-filter="LOW">Low Stock</button>
-              <button type="button" class="pill-filter" data-inv-filter="HEALTHY">In Stock</button>
+            <div class="toolbar-controls">
+              <div class="pill-filter-group" id="inventory-filter-pills">
+                <button type="button" class="pill-filter active" data-inv-filter="ALL">All</button>
+                <button type="button" class="pill-filter" data-inv-filter="OUT">Out of Stock</button>
+                <button type="button" class="pill-filter" data-inv-filter="LOW">Low Stock</button>
+                <button type="button" class="pill-filter" data-inv-filter="HEALTHY">In Stock</button>
+              </div>
+              <button type="button" class="btn-outline" data-jump-tab="barcodes">Print Barcodes</button>
+              <button type="button" id="inventory-add-btn" class="btn-green open-add-product-manual">+ Add Product</button>
             </div>
           </div>
 
@@ -615,12 +784,76 @@
                     <th>Stock Qty</th>
                     <th>Stock Value</th>
                     <th>Health</th>
+                    <th>Barcode</th>
                   </tr>
                 </thead>
                 <tbody id="inventory-table-body"></tbody>
               </table>
             </div>
           </section>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- TAB 4B: BARCODE PRINT STUDIO (A4 Sheet + Thermal Label Roll)    -->
+        <!-- =============================================================== -->
+        <section id="tab-barcodes" class="tab-panel">
+          <div class="section-header-bar">
+            <div>
+              <h1 class="page-heading">Barcode Print Studio</h1>
+              <p class="page-sub">Generate and print crisp CODE 128 barcode stickers on A4 sticker sheets or Thermal label rolls.</p>
+            </div>
+            <div class="toolbar-controls">
+              <button type="button" class="btn-outline open-add-product-scan">Scan / Add Product</button>
+              <button type="button" id="print-barcodes-btn" class="btn-green">Print / Save PDF (<span id="barcode-total-count">0</span>)</button>
+            </div>
+          </div>
+
+          <div class="barcode-studio-grid">
+            <!-- Left Panel: Controls & Variant Picker -->
+            <section class="erp-card barcode-controls-card">
+              <div class="card-header compact">
+                <h2 class="card-title-upper">PRINT FORMAT &amp; ITEMS</h2>
+              </div>
+
+              <div class="form-field" style="margin-bottom:12px;">
+                <label for="barcode-format-select">Paper / Printer Format</label>
+                <select id="barcode-format-select" class="erp-select" style="width:100%;">
+                  <option value="a4-3x8">A4 Sticker Sheet — 3 &times; 8 (24 labels / page)</option>
+                  <option value="a4-4x10">A4 Compact Sheet — 4 &times; 10 (40 labels / page)</option>
+                  <option value="thermal-50x25">Thermal Label Roll — 50 &times; 25 mm</option>
+                  <option value="thermal-50x38">Thermal Label Roll — 50 &times; 38 mm</option>
+                </select>
+              </div>
+
+              <div class="barcode-toggles-row">
+                <label class="toggle-chip"><input type="checkbox" id="bc-opt-shop" checked /> Shop Name</label>
+                <label class="toggle-chip"><input type="checkbox" id="bc-opt-variant" checked /> Size / Colour</label>
+                <label class="toggle-chip"><input type="checkbox" id="bc-opt-price" checked /> MRP Price</label>
+              </div>
+
+              <div class="barcode-picker-bar">
+                <input type="search" id="barcode-variant-search" class="erp-input-sm" placeholder="Filter products, SKU, barcode..." />
+                <div class="barcode-quick-btns">
+                  <button type="button" id="bc-select-all-btn" class="btn-outline btn-xs">+1 Each</button>
+                  <button type="button" id="bc-match-stock-btn" class="btn-outline btn-xs">Match Stock</button>
+                  <button type="button" id="bc-clear-btn" class="btn-outline btn-xs">Clear</button>
+                </div>
+              </div>
+
+              <div id="barcode-variant-list" class="barcode-variant-list"></div>
+            </section>
+
+            <!-- Right Panel: Live Print Preview -->
+            <section class="erp-card barcode-preview-card">
+              <div class="card-header compact">
+                <h2 class="card-title-upper">LIVE PRINT PREVIEW</h2>
+                <span id="barcode-format-badge" class="status-pill status-neutral">A4 Sheet 3&times;8</span>
+              </div>
+              <div id="barcode-preview-stage" class="barcode-preview-stage">
+                <div class="empty-mini">Select products on the left to preview printable barcode labels.</div>
+              </div>
+            </section>
+          </div>
         </section>
 
         <!-- =============================================================== -->
@@ -663,11 +896,22 @@
           <div class="section-header-bar">
             <div>
               <h1 class="page-heading">Staff Management &amp; Performance</h1>
-              <p class="page-sub">Track every staff member's profile photo, total revenue, Cash/UPI split, and counter access.</p>
+              <p class="page-sub">Invite new staff, track profile photos, total revenue, Cash/UPI split, and counter access.</p>
+            </div>
+            <div class="toolbar-controls">
+              <button type="button" id="open-add-staff-btn" class="btn-green">+ Add New Staff</button>
             </div>
           </div>
 
           <div class="mini-kpi-row" id="staff-summary-strip"></div>
+
+          <section id="staff-invites-section" class="erp-card hidden">
+            <div class="card-header compact">
+              <h2 class="card-title-upper">PENDING STAFF INVITES</h2>
+              <span id="pending-invites-count" class="status-pill status-warning">0 Pending</span>
+            </div>
+            <div id="staff-invites-list" class="invites-list"></div>
+          </section>
 
           <div id="staff-cards-grid" class="staff-cards-grid"></div>
         </section>
@@ -838,6 +1082,276 @@
       <div id="detail-modal-body" class="modal-body"></div>
     </div>
   </div>
+
+  <!-- ===================================================================== -->
+  <!-- ADD PRODUCT MODAL (Scan Barcode [Camera + USB] + Manual Entry)        -->
+  <!-- ===================================================================== -->
+  <div id="add-product-modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="add-product-modal-title">
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <h3 id="add-product-modal-title">Add Product to Inventory</h3>
+        <button type="button" id="add-product-modal-close" class="modal-close-btn" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="mode-switcher-tabs" id="add-product-mode-tabs">
+          <button type="button" class="mode-tab-btn active" data-add-mode="manual">Manual Entry</button>
+          <button type="button" class="mode-tab-btn" data-add-mode="scan">Scan Barcode (Camera / USB)</button>
+        </div>
+
+        <!-- MODE 1: SCAN BARCODE (LIVE CAMERA + USB SCANNER) -->
+        <div id="add-product-scan-pane" class="hidden">
+          <div class="scanner-usb-box">
+            <label for="usb-barcode-input" class="scanner-label">USB / Bluetooth Scanner or Type Barcode</label>
+            <div class="scanner-input-row">
+              <input type="text" id="usb-barcode-input" autocomplete="off" placeholder="Focus here &amp; scan with USB barcode gun, or type code and press Enter..." />
+              <button type="button" id="usb-barcode-lookup-btn" class="btn-green">Check</button>
+            </div>
+          </div>
+
+          <div class="scanner-camera-card">
+            <div class="scanner-camera-head">
+              <div>
+                <strong>Live Camera Barcode Scanner</strong>
+                <div id="camera-scan-status" class="scanner-status-text">Click Start Camera to scan with phone or laptop webcam.</div>
+              </div>
+              <div class="scanner-camera-actions">
+                <button type="button" id="start-camera-scan-btn" class="btn-green">Start Camera</button>
+                <button type="button" id="stop-camera-scan-btn" class="btn-outline hidden">Stop Camera</button>
+              </div>
+            </div>
+            <div id="camera-viewport-wrap" class="camera-viewport-wrap hidden">
+              <video id="camera-scan-video" playsinline muted></video>
+              <div id="camera-html5-region" class="camera-html5-region" hidden></div>
+              <div class="camera-scan-reticle" aria-hidden="true">
+                <div class="camera-scan-laser"></div>
+              </div>
+            </div>
+          </div>
+
+          <div id="scan-result-panel" class="scan-result-panel hidden"></div>
+        </div>
+
+        <!-- MODE 2: MANUAL ENTRY -->
+        <form id="add-product-form" class="erp-form" novalidate>
+          <div id="add-product-error-box" class="alert-box alert-danger hidden" role="alert"></div>
+
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label for="prod-name">Product Name <span class="req">*</span></label>
+              <input type="text" id="prod-name" maxlength="120" required placeholder="e.g. Cotton Slim Fit Shirt" />
+            </div>
+            <div class="form-field">
+              <label for="prod-category">Category <span class="req">*</span></label>
+              <input type="text" id="prod-category" list="prod-category-suggestions" maxlength="60" required placeholder="e.g. Shirts, Jeans, Footwear" />
+              <datalist id="prod-category-suggestions">
+                <option value="Shirts"></option>
+                <option value="T-Shirts"></option>
+                <option value="Jeans"></option>
+                <option value="Trousers"></option>
+                <option value="Kurti"></option>
+                <option value="Saree"></option>
+                <option value="Dress"></option>
+                <option value="Kids Wear"></option>
+                <option value="Footwear"></option>
+                <option value="Accessories"></option>
+                <option value="Cosmetics"></option>
+                <option value="Grocery"></option>
+                <option value="Electronics"></option>
+                <option value="General"></option>
+              </datalist>
+            </div>
+          </div>
+
+          <div class="form-grid-3">
+            <div class="form-field">
+              <label for="prod-gender">Section / Gender</label>
+              <select id="prod-gender">
+                <option value="Unisex">Unisex</option>
+                <option value="Men">Men</option>
+                <option value="Women">Women</option>
+                <option value="Kids">Kids</option>
+                <option value="General">General</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="prod-brand">Brand</label>
+              <input type="text" id="prod-brand" maxlength="60" placeholder="Optional" />
+            </div>
+            <div class="form-field">
+              <label for="prod-fabric">Fabric / Material</label>
+              <input type="text" id="prod-fabric" maxlength="60" placeholder="e.g. Cotton, Denim" />
+            </div>
+          </div>
+
+          <div class="form-grid-3">
+            <div class="form-field">
+              <label for="prod-purchase-price">Default Purchase ₹</label>
+              <input type="number" id="prod-purchase-price" min="0" step="0.01" placeholder="0" />
+            </div>
+            <div class="form-field">
+              <label for="prod-selling-price">Default Selling ₹ <span class="req">*</span></label>
+              <input type="number" id="prod-selling-price" min="0" step="0.01" required placeholder="0" />
+            </div>
+            <div class="form-field">
+              <label for="prod-low-stock">Low Stock Alert At</label>
+              <input type="number" id="prod-low-stock" min="0" max="10000" value="5" />
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label for="prod-supplier">Supplier Name (Optional)</label>
+              <input type="text" id="prod-supplier" maxlength="100" placeholder="Wholesale supplier" />
+            </div>
+            <div class="form-field">
+              <label for="prod-photo-input">Product Photo (Optional)</label>
+              <div class="photo-upload-row">
+                <input type="file" id="prod-photo-input" accept="image/*" />
+                <div id="prod-photo-preview" class="upload-thumb hidden"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-field">
+            <label for="prod-description">Notes / Description (Optional)</label>
+            <input type="text" id="prod-description" maxlength="300" placeholder="Short product notes" />
+          </div>
+
+          <!-- Variants Section -->
+          <div class="variants-builder-box">
+            <div class="variants-builder-head">
+              <div>
+                <strong>Stock Variants &amp; Barcodes</strong>
+                <div class="scanner-status-text">Leave Barcode empty to auto-generate a scannable CODE 128 barcode.</div>
+              </div>
+              <button type="button" id="add-variant-row-btn" class="btn-outline btn-xs">+ Add Variant</button>
+            </div>
+            <div id="variant-rows-list" class="variant-rows-list"></div>
+          </div>
+
+          <div class="modal-form-actions">
+            <button type="button" id="add-product-cancel-btn" class="btn-outline">Cancel</button>
+            <button type="submit" id="add-product-submit-btn" class="btn-green">Save Product</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- ADD NEW STAFF MODAL                                                   -->
+  <!-- ===================================================================== -->
+  <div id="add-staff-modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="add-staff-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="add-staff-modal-title">Add New Staff Member</h3>
+        <button type="button" id="add-staff-modal-close" class="modal-close-btn" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <form id="add-staff-form" class="erp-form" novalidate>
+          <div id="add-staff-error-box" class="alert-box alert-danger hidden" role="alert"></div>
+
+          <div class="form-field">
+            <label for="staff-input-name">Staff Full Name <span class="req">*</span></label>
+            <input type="text" id="staff-input-name" maxlength="80" required placeholder="e.g. Rahul Kumar" />
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label for="staff-input-mobile">Mobile Number <span class="req">*</span></label>
+              <input type="tel" id="staff-input-mobile" maxlength="20" required placeholder="10-digit mobile number" />
+            </div>
+            <div class="form-field">
+              <label for="staff-input-email">Staff Google Email <span class="req">*</span></label>
+              <input type="email" id="staff-input-email" maxlength="160" required placeholder="staff@gmail.com" />
+            </div>
+          </div>
+
+          <div class="form-field">
+            <label for="staff-photo-input">Staff Profile Photo (Optional)</label>
+            <div class="photo-upload-row">
+              <input type="file" id="staff-photo-input" accept="image/*" />
+              <div id="staff-photo-preview" class="upload-thumb hidden"></div>
+            </div>
+            <div class="field-hint">Ask the staff member to sign in on the My Merchant Android app using this exact Google email and the invite code generated below.</div>
+          </div>
+
+          <div class="modal-form-actions">
+            <button type="button" id="add-staff-cancel-btn" class="btn-outline">Cancel</button>
+            <button type="submit" id="add-staff-submit-btn" class="btn-green">Generate Staff Invite</button>
+          </div>
+        </form>
+
+        <div id="staff-invite-success" class="invite-success-box hidden">
+          <div class="invite-success-badge">Invite Ready</div>
+          <h4 id="invite-success-title">Staff Invite Generated!</h4>
+          <p class="page-sub" style="margin-bottom:14px;">Share this Invite Code with your staff member so they can join from the My Merchant app.</p>
+          <div class="invite-code-display">
+            <span class="invite-code-label">INVITE CODE</span>
+            <strong id="invite-generated-code" class="mono">MM000000</strong>
+            <span id="invite-generated-staffcode" class="invite-staffcode-pill">STF-0000</span>
+          </div>
+          <div class="invite-success-actions">
+            <button type="button" id="copy-invite-code-btn" class="btn-green">Copy Code</button>
+            <button type="button" id="copy-invite-msg-btn" class="btn-outline">Copy Share Message</button>
+            <button type="button" id="add-another-staff-btn" class="btn-outline">Add Another</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- HELP & SUPPORT MODAL (Email + Instagram Only)                         -->
+  <!-- ===================================================================== -->
+  <div id="support-modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="support-modal-title">
+    <div class="modal-card modal-compact">
+      <div class="modal-head">
+        <h3 id="support-modal-title">Help &amp; Support</h3>
+        <button type="button" id="support-modal-close" class="modal-close-btn" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="page-sub" style="margin-top:0;">Need help with your shop setup, barcode printing, staff login, or billing? Reach out to Sarfu Tech directly:</p>
+
+        <div class="support-channel-card">
+          <div class="support-icon-box support-email-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+              <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
+            </svg>
+          </div>
+          <div class="support-channel-meta">
+            <div class="support-channel-label">Email Support</div>
+            <div class="support-channel-val mono">smd640089@gmail.com</div>
+          </div>
+          <div class="support-channel-actions">
+            <a href="mailto:smd640089@gmail.com?subject=My%20Merchant%20Web%20Dashboard%20Support" class="btn-green btn-sm-link">Email</a>
+            <button type="button" id="copy-support-email-btn" class="btn-outline btn-xs">Copy</button>
+          </div>
+        </div>
+
+        <div class="support-channel-card">
+          <div class="support-icon-box support-insta-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect>
+              <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path>
+              <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line>
+            </svg>
+          </div>
+          <div class="support-channel-meta">
+            <div class="support-channel-label">Instagram</div>
+            <div class="support-channel-val">@sarfu.tech</div>
+          </div>
+          <div class="support-channel-actions">
+            <a href="https://www.instagram.com/sarfu.tech?cnvx=MXkweG84MmU5YWFjdA==" target="_blank" rel="noopener noreferrer" class="btn-green btn-sm-link">Open</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dedicated Print Root (Only visible in @media print for Barcode Labels) -->
+  <div id="print-only-root" aria-hidden="true"></div>
 
   <script type="module" src="./app.js"></script>
 </body>
