@@ -19,6 +19,8 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 import {
   initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
   collection,
   doc,
   query,
@@ -54,7 +56,21 @@ import {
 
 const app = initializeApp(FIREBASE_CONFIG, "my-merchant-owner-dashboard");
 const auth = getAuth(app);
-const db = initializeFirestore(app, {}, FIRESTORE_DATABASE_ID);
+let db;
+try {
+  db = initializeFirestore(
+    app,
+    {
+      localCache: persistentLocalCache({
+        tabManager: persistentMultipleTabManager(),
+      }),
+    },
+    FIRESTORE_DATABASE_ID
+  );
+} catch {
+  // Safe fallback if private/incognito browsing blocks IndexedDB
+  db = initializeFirestore(app, {}, FIRESTORE_DATABASE_ID);
+}
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" });
 
@@ -98,6 +114,7 @@ const state = {
   addStaffPhotoBase64: "",
   lastGeneratedInvite: null,
   unsubs: [],
+  lazyListenersAttached: new Set(),
 };
 
 // ============================================================================
@@ -239,6 +256,7 @@ function clearSubscriptions() {
     try { fn(); } catch {}
   });
   state.unsubs = [];
+  state.lazyListenersAttached.clear();
 }
 
 // ============================================================================
@@ -636,12 +654,129 @@ function populateShopSelector(shops, selectedId) {
 }
 
 // ============================================================================
-// REAL-TIME FIRESTORE LISTENERS (Composite-Index Free)
+// REAL-TIME FIRESTORE LISTENERS (Persistent Cache + Lazy Tab Loading)
 // ============================================================================
+function watchShopCollection(colName, targetKey, sortField = "createdAt") {
+  if (!state.activeShop || !state.user) return;
+  const shopId = state.activeShop.shopId || state.activeShop.id;
+  const uid = state.user.uid;
+  const q = query(
+    collection(db, colName),
+    where("shopId", "==", shopId),
+    where("memberUids", "array-contains", uid)
+  );
+  state.unsubs.push(
+    onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        if (sortField) {
+          list.sort((a, b) => toMillis(b[sortField]) - toMillis(a[sortField]));
+        }
+        state[targetKey] = list;
+        renderAllBadges();
+        renderActiveView();
+      },
+      (err) => {
+        console.warn(`Listener error for ${colName}:`, err?.message);
+      }
+    )
+  );
+}
+
+function ensureLazyListener(key) {
+  if (!state.activeShop || !state.user) return;
+  if (state.lazyListenersAttached.has(key)) return;
+  state.lazyListenersAttached.add(key);
+
+  const shopId = state.activeShop.shopId || state.activeShop.id;
+  const uid = state.user.uid;
+
+  switch (key) {
+    case "purchases":
+      watchShopCollection("purchases", "purchases", "createdAt");
+      break;
+    case "customers":
+      watchShopCollection("customers", "customers", "createdAt");
+      break;
+    case "suppliers":
+      watchShopCollection("suppliers", "suppliers", "createdAt");
+      break;
+    case "expenses":
+      watchShopCollection("expenses", "expenses", "createdAt");
+      break;
+    case "subscriptionRequests": {
+      const reqQ = query(
+        collection(db, "subscriptionRequests"),
+        where("shopId", "==", shopId),
+        where("ownerUid", "==", uid)
+      );
+      state.unsubs.push(
+        onSnapshot(
+          reqQ,
+          (snap) => {
+            const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+            list.sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
+            state.subscriptionRequests = list;
+            if (state.activeTab === "subscription") renderSubscriptionTab();
+          },
+          () => {}
+        )
+      );
+      break;
+    }
+    case "staffInvites": {
+      const invitesQ = query(
+        collection(db, "staffInvites"),
+        where("shopId", "==", shopId),
+        where("ownerUid", "==", uid)
+      );
+      state.unsubs.push(
+        onSnapshot(
+          invitesQ,
+          (snap) => {
+            const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+            list.sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
+            state.staffInvites = list;
+            if (state.activeTab === "staff") renderStaffTab();
+          },
+          () => {}
+        )
+      );
+      break;
+    }
+  }
+}
+
+function ensureListenersForTab(tabName) {
+  switch (tabName) {
+    case "purchase":
+      ensureLazyListener("purchases");
+      ensureLazyListener("suppliers");
+      break;
+    case "customers":
+      ensureLazyListener("customers");
+      break;
+    case "suppliers":
+      ensureLazyListener("suppliers");
+      break;
+    case "reports":
+      ensureLazyListener("purchases");
+      ensureLazyListener("expenses");
+      break;
+    case "staff":
+      ensureLazyListener("staffInvites");
+      break;
+    case "subscription":
+      ensureLazyListener("subscriptionRequests");
+      break;
+  }
+}
+
 function attachShopListeners(shopDoc) {
   clearSubscriptions();
+  state.lazyListenersAttached.clear();
   const shopId = shopDoc.shopId || shopDoc.id;
-  const uid = state.user.uid;
   state.activeShop = shopDoc;
 
   // Live Shop doc
@@ -654,15 +789,15 @@ function attachShopListeners(shopDoc) {
     })
   );
 
-  // Live AppConfig doc
-  state.unsubs.push(
-    onSnapshot(doc(db, "appConfig", APP_CONFIG_DOC_ID), (snap) => {
+  // One-time cached read for AppConfig (avoids permanent live listener on static billing config)
+  getDoc(doc(db, "appConfig", APP_CONFIG_DOC_ID))
+    .then((snap) => {
       if (snap.exists()) {
         state.appConfig = snap.data();
         if (state.activeTab === "subscription") renderSubscriptionTab();
       }
     })
-  );
+    .catch(() => {});
 
   // Live Subscription doc
   state.unsubs.push(
@@ -672,79 +807,15 @@ function attachShopListeners(shopDoc) {
     })
   );
 
-  // Helper for shop-scoped collections matching Firestore security rules
-  const watchCollection = (colName, targetKey, sortField = "createdAt") => {
-    const q = query(
-      collection(db, colName),
-      where("shopId", "==", shopId),
-      where("memberUids", "array-contains", uid)
-    );
-    state.unsubs.push(
-      onSnapshot(
-        q,
-        (snap) => {
-          const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-          if (sortField) {
-            list.sort((a, b) => toMillis(b[sortField]) - toMillis(a[sortField]));
-          }
-          state[targetKey] = list;
-          renderAllBadges();
-          renderActiveView();
-        },
-        (err) => {
-          console.warn(`Listener error for ${colName}:`, err?.message);
-        }
-      )
-    );
-  };
+  // Core collections required on initial Dashboard / Inventory / Sales view
+  watchShopCollection("sales", "sales", "createdAt");
+  watchShopCollection("saleItems", "saleItems", null);
+  watchShopCollection("products", "products", "createdAt");
+  watchShopCollection("productVariants", "variants", null);
+  watchShopCollection("shopMembers", "staffMembers", "createdAt");
 
-  watchCollection("sales", "sales", "createdAt");
-  watchCollection("saleItems", "saleItems", null);
-  watchCollection("products", "products", "createdAt");
-  watchCollection("productVariants", "variants", null);
-  watchCollection("purchases", "purchases", "createdAt");
-  watchCollection("customers", "customers", "createdAt");
-  watchCollection("suppliers", "suppliers", "createdAt");
-  watchCollection("expenses", "expenses", "createdAt");
-  watchCollection("shopMembers", "staffMembers", "createdAt");
-
-  // Subscription requests (ownerUid scoped)
-  const reqQ = query(
-    collection(db, "subscriptionRequests"),
-    where("shopId", "==", shopId),
-    where("ownerUid", "==", uid)
-  );
-  state.unsubs.push(
-    onSnapshot(
-      reqQ,
-      (snap) => {
-        const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        list.sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
-        state.subscriptionRequests = list;
-        if (state.activeTab === "subscription") renderSubscriptionTab();
-      },
-      () => {}
-    )
-  );
-
-  // Live Staff Invites (ownerUid scoped — matches Firestore rules)
-  const invitesQ = query(
-    collection(db, "staffInvites"),
-    where("shopId", "==", shopId),
-    where("ownerUid", "==", uid)
-  );
-  state.unsubs.push(
-    onSnapshot(
-      invitesQ,
-      (snap) => {
-        const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        list.sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
-        state.staffInvites = list;
-        if (state.activeTab === "staff") renderStaffTab();
-      },
-      () => {}
-    )
-  );
+  // If user is already on a secondary tab (e.g. after switching shop), attach its lazy listeners now
+  ensureListenersForTab(state.activeTab);
 }
 
 // ============================================================================
@@ -752,6 +823,7 @@ function attachShopListeners(shopDoc) {
 // ============================================================================
 function switchTab(tabName) {
   state.activeTab = tabName;
+  ensureListenersForTab(tabName);
   document.querySelectorAll(".nav-link").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.tab === tabName);
   });
