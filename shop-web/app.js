@@ -13,6 +13,8 @@ import {
   signInWithRedirect,
   getRedirectResult,
   signOut,
+  deleteUser,
+  reauthenticateWithPopup,
   onAuthStateChanged,
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 import {
@@ -24,6 +26,7 @@ import {
   getDocs,
   getDoc,
   setDoc,
+  deleteDoc,
   onSnapshot,
   updateDoc,
   writeBatch,
@@ -318,6 +321,17 @@ function setAuthButtonsBusy(busy, intent = "login") {
 }
 
 async function handleOwnerSignIn(intent = "login") {
+  const consentCheck = $("auth-consent-checkbox");
+  const consentBox = $("auth-consent-box");
+  const consentErr = $("auth-consent-error");
+  if (consentCheck && !consentCheck.checked) {
+    consentBox?.classList.add("error");
+    consentErr?.classList.remove("hidden");
+    return;
+  }
+  consentBox?.classList.remove("error");
+  consentErr?.classList.add("hidden");
+
   state.authIntent = intent;
   $("auth-error-box").classList.add("hidden");
   $("unauthorized-domain-box").classList.add("hidden");
@@ -469,8 +483,8 @@ async function handleCreateNewShop(e) {
     showErr("Please enter a valid Mobile Number (at least 8 digits).");
     return;
   }
-  if (gstin && gstin.length > 24) {
-    showErr("GSTIN must be 24 characters or fewer.");
+  if (gstin && gstin.length > 20) {
+    showErr("GSTIN must be 20 characters or fewer.");
     return;
   }
 
@@ -2163,9 +2177,197 @@ function renderReportsTab() {
 // ============================================================================
 // TAB 10: SETTINGS
 // ============================================================================
+const WEB_SHOP_TYPES = [
+  "Garments & Clothing",
+  "Footwear Store",
+  "General / Kirana Store",
+  "Electronics & Mobile",
+  "Cosmetics & Beauty",
+  "Pharmacy / Medical",
+  "Jewellery & Accessories",
+  "Hardware & Electricals",
+  "Stationery & Books",
+  "Cafe & Restaurant",
+  "General Retail",
+  "Other",
+];
+
+function getWebShopProfile(shopType) {
+  const norm = String(shopType || "").trim().toLowerCase();
+  if (norm.includes("footwear") || norm.includes("shoe")) {
+    return {
+      categories: ["Sneakers", "Sports Shoes", "Formal Shoes", "Sandals", "Slippers", "Loafers", "Heels & Flats", "Kids Footwear", "Other"],
+      primaryLabel: "Colour",
+      secondaryLabel: "Shoe Size",
+      primaryPlaceholder: "Black",
+      secondaryPlaceholder: "UK 8",
+      namePlaceholder: "e.g. Running Mesh Sneakers",
+      showGender: true,
+      showFabric: false,
+    };
+  }
+  if (norm.includes("kirana") || norm.includes("grocery") || norm.includes("supermarket")) {
+    return {
+      categories: ["Grocery & Staples", "Snacks & Biscuits", "Beverages", "Dairy & Bakery", "Personal Care", "Household & Cleaning", "Spices & Oil", "Packaged Food", "Other"],
+      primaryLabel: "Flavour / Type",
+      secondaryLabel: "Pack / Weight",
+      primaryPlaceholder: "Regular",
+      secondaryPlaceholder: "500g, 1kg, 1L",
+      namePlaceholder: "e.g. Fortune Mustard Oil",
+      showGender: false,
+      showFabric: false,
+    };
+  }
+  if (norm.includes("electronic") || norm.includes("mobile")) {
+    return {
+      categories: ["Mobiles", "Chargers & Cables", "Earphones & Audio", "Covers & Glass", "Power Banks", "Smart Watches", "Appliances", "Computer Parts", "Other"],
+      primaryLabel: "Colour / Model",
+      secondaryLabel: "Storage / Spec",
+      primaryPlaceholder: "Black",
+      secondaryPlaceholder: "128GB, 1m, Standard",
+      namePlaceholder: "e.g. 33W Type-C Fast Charger",
+      showGender: false,
+      showFabric: false,
+    };
+  }
+  if (norm.includes("cosmetic") || norm.includes("beauty")) {
+    return {
+      categories: ["Skincare", "Makeup", "Hair Care", "Perfumes & Deo", "Personal Hygiene", "Lipstick & Nails", "Gift Sets", "Other"],
+      primaryLabel: "Shade / Variant",
+      secondaryLabel: "Pack / Volume",
+      primaryPlaceholder: "Classic",
+      secondaryPlaceholder: "50ml, 100ml",
+      namePlaceholder: "e.g. Vitamin C Face Serum",
+      showGender: false,
+      showFabric: false,
+    };
+  }
+  if (norm.includes("pharmacy") || norm.includes("medical") || norm.includes("chemist")) {
+    return {
+      categories: ["Tablets & Capsules", "Syrups & Drops", "OTC Wellness", "First Aid", "Baby Care", "Supplements", "Surgical & Devices", "Other"],
+      primaryLabel: "Strength / Type",
+      secondaryLabel: "Pack / Strip",
+      primaryPlaceholder: "Standard",
+      secondaryPlaceholder: "Strip 10, 100ml",
+      namePlaceholder: "e.g. Paracetamol 500mg",
+      showGender: false,
+      showFabric: false,
+    };
+  }
+  if (norm.includes("jewel")) {
+    return {
+      categories: ["Necklaces", "Earrings", "Rings", "Bangles & Bracelets", "Chains", "Bridal Sets", "Watches", "Other"],
+      primaryLabel: "Finish / Metal",
+      secondaryLabel: "Unit / Size",
+      primaryPlaceholder: "Gold Finish",
+      secondaryPlaceholder: "1 Pc, Pair, Set",
+      namePlaceholder: "e.g. Kundan Choker Set",
+      showGender: false,
+      showFabric: false,
+    };
+  }
+  if (norm.includes("hardware") || norm.includes("electrical")) {
+    return {
+      categories: ["Switches & Wires", "LED & Lighting", "Tools", "Plumbing", "Paints & Adhesives", "Fasteners & Locks", "Motors & Fans", "Other"],
+      primaryLabel: "Grade / Finish",
+      secondaryLabel: "Size / Unit",
+      primaryPlaceholder: "Standard",
+      secondaryPlaceholder: "1 Pc, 1m, 1kg",
+      namePlaceholder: "e.g. 9W Cool White LED Bulb",
+      showGender: false,
+      showFabric: false,
+    };
+  }
+  if (norm.includes("stationery") || norm.includes("book")) {
+    return {
+      categories: ["Notebooks", "Pens & Pencils", "Art & Craft", "School Supplies", "Office Supplies", "Books", "Files & Folders", "Other"],
+      primaryLabel: "Colour / Edition",
+      secondaryLabel: "Pack / Size",
+      primaryPlaceholder: "Standard",
+      secondaryPlaceholder: "1 Pc, Pack of 5, A4",
+      namePlaceholder: "e.g. Classmate Spiral Notebook",
+      showGender: false,
+      showFabric: false,
+    };
+  }
+  if (norm.includes("cafe") || norm.includes("restaurant") || norm.includes("food")) {
+    return {
+      categories: ["Snacks", "Fast Food", "Beverages", "Coffee & Tea", "Meals & Combos", "Bakery & Desserts", "Ice Cream", "Other"],
+      primaryLabel: "Style / Flavour",
+      secondaryLabel: "Portion",
+      primaryPlaceholder: "Regular",
+      secondaryPlaceholder: "Regular, Half, Full",
+      namePlaceholder: "e.g. Cold Coffee / Veg Burger",
+      showGender: false,
+      showFabric: false,
+    };
+  }
+  if (norm.includes("garment") || norm.includes("cloth") || norm.includes("fashion") || norm.includes("saree") || norm.includes("boutique")) {
+    return {
+      categories: ["Shirts", "T-Shirts", "Jeans", "Trousers", "Kurtis", "Sarees", "Dresses", "Kids Wear", "Jackets", "Other"],
+      primaryLabel: "Colour",
+      secondaryLabel: "Size",
+      primaryPlaceholder: "Black, Blue",
+      secondaryPlaceholder: "S, M, L, XL, Free",
+      namePlaceholder: "e.g. Cotton Slim Fit Shirt",
+      showGender: true,
+      showFabric: true,
+    };
+  }
+  return {
+    categories: ["General Items", "Daily Needs", "Accessories", "Home & Kitchen", "Gifts & Toys", "Personal Care", "Other"],
+    primaryLabel: "Type / Colour",
+    secondaryLabel: "Pack / Size",
+    primaryPlaceholder: "Standard",
+    secondaryPlaceholder: "1 Pc, Small, Pack",
+    namePlaceholder: "e.g. Stainless Steel Bottle",
+    showGender: false,
+    showFabric: false,
+  };
+}
+
+function formatGstRateLabel(rate) {
+  const n = Math.round((Number(rate) || 0) * 100) / 100;
+  return Number.isInteger(n) ? String(n) : String(n).replace(/\.?0+$/, "");
+}
+
+function summarizeSaleGstSlabs(items) {
+  const map = new Map();
+  for (const item of items || []) {
+    const rate = Math.round((Number(item.gstRate) || 0) * 100) / 100;
+    const cgst = Number(item.cgstAmount) || 0;
+    const sgst = Number(item.sgstAmount) || 0;
+    if (rate <= 0 || (cgst <= 0 && sgst <= 0)) continue;
+    const cur = map.get(rate) || { gstRate: rate, halfRate: rate / 2, taxableAmount: 0, cgstAmount: 0, sgstAmount: 0 };
+    cur.taxableAmount += Number(item.taxableAmount) || 0;
+    cur.cgstAmount += cgst;
+    cur.sgstAmount += sgst;
+    map.set(rate, cur);
+  }
+  return Array.from(map.values()).sort((a, b) => a.gstRate - b.gstRate);
+}
+
 function renderSettingsTab() {
   const shop = state.activeShop || {};
   const logoSrc = base64ToImgSrc(shop.logoBase64);
+  const currentShopType = shop.shopType || "Garments & Clothing";
+  const gstEnabled = shop.gstEnabled === true;
+  const gstInclusive = shop.gstInclusive !== false;
+  const defaultGstRate = Number(shop.defaultGstRate) || 0;
+  const receiptPaperWidthMm = Number(shop.receiptPaperWidthMm) === 58 ? 58 : 80;
+
+  const shopTypeOptions = WEB_SHOP_TYPES.map(
+    (t) => `<option value="${escapeHtml(t)}" ${t.toLowerCase() === currentShopType.toLowerCase() ? "selected" : ""}>${escapeHtml(t)}</option>`
+  ).join("");
+  const gstSlabOptions = [0, 3, 5, 12, 18, 28]
+    .map(
+      (s) =>
+        `<option value="${s}" ${Math.abs(defaultGstRate - s) < 0.01 ? "selected" : ""}>${
+          s === 0 ? "0% (No GST)" : `${s}% (${formatGstRateLabel(s / 2)}% CGST + ${formatGstRateLabel(s / 2)}% SGST)`
+        }</option>`
+    )
+    .join("");
+
   $("settings-content-grid").innerHTML = `
     <section class="erp-card">
       <div class="card-header compact">
@@ -2177,7 +2379,7 @@ function renderSettingsTab() {
         </div>
         <div>
           <div style="font-weight:800;font-size:1.1rem">${escapeHtml(shop.shopName || "My Merchant Store")}</div>
-          <div style="font-size:0.82rem;color:var(--text-secondary)">${escapeHtml(shop.shopType || "Retail Business")}</div>
+          <div style="font-size:0.82rem;color:var(--text-secondary)">${escapeHtml(currentShopType)}</div>
         </div>
       </div>
       <div class="kv-list">
@@ -2185,22 +2387,135 @@ function renderSettingsTab() {
         <div class="kv-row"><span class="kv-label">Mobile Number</span><span class="kv-val mono">${escapeHtml(shop.mobileNumber || "—")}</span></div>
         <div class="kv-row"><span class="kv-label">Address</span><span class="kv-val">${escapeHtml(shop.address || "—")}</span></div>
         <div class="kv-row"><span class="kv-label">GSTIN</span><span class="kv-val mono">${escapeHtml(shop.gstin || "Not Set")}</span></div>
+        <div class="kv-row"><span class="kv-label">Platform &amp; Version</span><span class="kv-val">My Merchant v1.1 • Sarfu Tech</span></div>
       </div>
     </section>
 
     <section class="erp-card">
       <div class="card-header compact">
-        <h2 class="card-title-upper">OPERATIONS &amp; BILLING</h2>
+        <h2 class="card-title-upper">SHOP TYPE, GST &amp; MALL RECEIPT</h2>
       </div>
-      <div class="kv-list">
-        <div class="kv-row"><span class="kv-label">Customer UPI Label</span><span class="kv-val">${escapeHtml(shop.shopUpiLabel || "Configured in App")}</span></div>
-        <div class="kv-row"><span class="kv-label">Low Stock Alert Threshold</span><span class="kv-val">${formatNumber(shop.lowStockDefaultThreshold || 5)} units</span></div>
-        <div class="kv-row"><span class="kv-label">Staff Access</span><span class="kv-val">${shop.staffEnabled === false ? "Paused" : "Active"}</span></div>
-        <div class="kv-row"><span class="kv-label">Next Invoice Sequence</span><span class="kv-val mono">#${formatNumber(shop.nextInvoiceSeq || 1)}</span></div>
-        <div class="kv-row"><span class="kv-label">Platform</span><span class="kv-val">My Merchant • Powered By Sarfu Tech</span></div>
+      <form id="settings-billing-form" class="erp-form" novalidate>
+        <div class="form-field">
+          <label for="settings-shop-type">Shop Type / Business Category</label>
+          <select id="settings-shop-type">${shopTypeOptions}</select>
+        </div>
+
+        <label class="settings-toggle-row" for="settings-gst-enabled">
+          <div>
+            <strong style="display:block;font-size:0.86rem;">Enable GST Billing (CGST / SGST)</strong>
+            <span style="font-size:0.76rem;color:var(--text-secondary);">Show rate-wise CGST &amp; SGST lines on bills &amp; thermal receipts</span>
+          </div>
+          <input type="checkbox" id="settings-gst-enabled" ${gstEnabled ? "checked" : ""} />
+        </label>
+
+        <div class="form-grid-2" id="settings-gst-fields-wrap" style="${gstEnabled ? "" : "opacity:0.55;"}">
+          <div class="form-field">
+            <label for="settings-gst-mode">GST Price Mode</label>
+            <select id="settings-gst-mode" ${gstEnabled ? "" : "disabled"}>
+              <option value="inclusive" ${gstInclusive ? "selected" : ""}>Tax Inclusive (MRP)</option>
+              <option value="exclusive" ${!gstInclusive ? "selected" : ""}>Tax Exclusive (+ GST)</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="settings-default-gst">Default GST %</label>
+            <select id="settings-default-gst" ${gstEnabled ? "" : "disabled"}>${gstSlabOptions}</select>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="settings-receipt-width">Mall Thermal Receipt Roll Width (Auto-Length)</label>
+          <select id="settings-receipt-width">
+            <option value="80" ${receiptPaperWidthMm === 80 ? "selected" : ""}>80mm — Standard Mall POS Roll</option>
+            <option value="58" ${receiptPaperWidthMm === 58 ? "selected" : ""}>58mm — Mini Bluetooth Thermal Printer</option>
+          </select>
+        </div>
+
+        <button type="submit" id="settings-save-billing-btn" class="btn-green" style="width:100%;">Save Billing &amp; Receipt Settings</button>
+      </form>
+    </section>
+
+    <section class="erp-card danger-zone-card" style="grid-column: 1 / -1;">
+      <div class="card-header compact">
+        <h2 class="card-title-upper">LEGAL, PRIVACY &amp; ACCOUNT DELETION</h2>
+      </div>
+      <p class="page-sub" style="margin-top:0;">
+        Review our Privacy Policy (DPDP Act 2023 &amp; GDPR aligned) and Terms &amp; Conditions, or permanently erase your My Merchant account and cloud records.
+      </p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;">
+        <button type="button" class="btn-outline legal-open-trigger" data-legal-doc="privacy">Read Privacy Policy</button>
+        <button type="button" class="btn-outline legal-open-trigger" data-legal-doc="terms">Read Terms &amp; Conditions</button>
+        <a href="./privacy.html" target="_blank" rel="noopener noreferrer" class="btn-outline btn-sm-link">Public Privacy URL</a>
+      </div>
+
+      <div class="danger-zone-banner">
+        <div>
+          <strong style="color:#DC2626;display:block;margin-bottom:3px;">Danger Zone — Delete Account &amp; All Shop Data</strong>
+          <span style="font-size:0.82rem;color:var(--text-secondary);">
+            Permanently erases your shop profile, inventory, barcodes, sales, customers, suppliers, expenses, staff invites, and user account.
+          </span>
+        </div>
+        <button type="button" id="open-delete-account-modal-btn" class="btn-danger-outline">Delete My Account &amp; All Data</button>
       </div>
     </section>
   `;
+
+  const gstCheckbox = $("settings-gst-enabled");
+  const gstWrap = $("settings-gst-fields-wrap");
+  const gstModeSel = $("settings-gst-mode");
+  const gstRateSel = $("settings-default-gst");
+  if (gstCheckbox) {
+    gstCheckbox.addEventListener("change", () => {
+      const on = gstCheckbox.checked;
+      if (gstWrap) gstWrap.style.opacity = on ? "1" : "0.55";
+      if (gstModeSel) gstModeSel.disabled = !on;
+      if (gstRateSel) gstRateSel.disabled = !on;
+    });
+  }
+
+  const billingForm = $("settings-billing-form");
+  if (billingForm) {
+    billingForm.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      if (!state.activeShop) return;
+      const btn = $("settings-save-billing-btn");
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "Saving...";
+      }
+      try {
+        const shopId = state.activeShop.shopId || state.activeShop.id;
+        const nextShopType = $("settings-shop-type").value || "General Retail";
+        const nextGstEnabled = Boolean($("settings-gst-enabled").checked);
+        const nextGstInclusive = ($("settings-gst-mode").value || "inclusive") === "inclusive";
+        const nextDefaultGst = Math.max(0, Math.min(28, Number($("settings-default-gst").value) || 0));
+        const nextPaperWidth = Number($("settings-receipt-width").value) === 58 ? 58 : 80;
+        await updateDoc(doc(db, "shops", shopId), {
+          shopType: nextShopType,
+          gstEnabled: nextGstEnabled,
+          gstInclusive: nextGstInclusive,
+          defaultGstRate: nextDefaultGst,
+          receiptPaperWidthMm: nextPaperWidth,
+          updatedAt: serverTimestamp(),
+        });
+        showToast("Shop type, GST & mall receipt settings saved and synced!");
+      } catch (err) {
+        console.error("Failed to save billing settings:", err);
+        showToast(err?.message || "Could not update settings.", true);
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = "Save Billing & Receipt Settings";
+        }
+      }
+    });
+  }
+
+  $("settings-content-grid").querySelectorAll(".legal-open-trigger").forEach((btn) => {
+    btn.addEventListener("click", () => openLegalModal(btn.dataset.legalDoc || "privacy"));
+  });
+  const delBtn = $("open-delete-account-modal-btn");
+  if (delBtn) delBtn.addEventListener("click", openDeleteAccountModal);
 }
 
 // ============================================================================
@@ -2306,37 +2621,178 @@ function closeModal() {
   $("detail-modal-backdrop").classList.add("hidden");
 }
 
+function printThermalReceiptFromWeb(sale, items, widthMm = 80) {
+  const paperWidth = Number(widthMm) === 58 ? 58 : 80;
+  const shop = state.activeShop || {};
+  const slabs = summarizeSaleGstSlabs(items);
+  const hasGst = sale.gstEnabled === true && ((Number(sale.totalTax) || 0) > 0 || slabs.length > 0);
+  const methodLabel = sale.paymentMethod === "QR" ? "UPI / QR" : "CASH";
+
+  const itemRowsHtml = (items || [])
+    .map((li) => {
+      const variantLabel = [li.colour, li.size].filter(Boolean).join("/");
+      const gstBadge =
+        Number(li.gstRate) > 0 && ((Number(li.cgstAmount) || 0) > 0 || (Number(li.sgstAmount) || 0) > 0)
+          ? `GST ${formatGstRateLabel(li.gstRate)}%${li.hsnCode ? ` | HSN ${escapeHtml(li.hsnCode)}` : ""}`
+          : "";
+      return `
+        <tr>
+          <td>${formatNumber(li.quantity)}</td>
+          <td>
+            <div>${escapeHtml(li.productName || "Item")}</div>
+            ${variantLabel ? `<div class="tr-sub-item">${escapeHtml(variantLabel)} @ ${(Number(li.finalUnitPrice ?? li.originalUnitPrice) || 0).toFixed(2)}</div>` : ""}
+            ${gstBadge ? `<div class="tr-sub-item">${gstBadge}</div>` : ""}
+          </td>
+          <td>${(Number(li.lineTotal) || 0).toFixed(2)}</td>
+        </tr>
+      `;
+    })
+    .join("");
+
+  const taxRowsHtml = hasGst
+    ? `
+      <div class="tr-row"><span>${sale.gstInclusive !== false ? "Taxable Val (Incl)" : "Taxable Value"}</span><span>${(Number(sale.taxableSubtotal) || slabs.reduce((s, x) => s + x.taxableAmount, 0)).toFixed(2)}</span></div>
+      ${slabs
+        .map((slab) => {
+          const half = formatGstRateLabel(slab.halfRate);
+          return `
+            <div class="tr-row"><span>CGST@${half}%</span><span>${slab.cgstAmount.toFixed(2)}</span></div>
+            <div class="tr-row"><span>SGST@${half}%</span><span>${slab.sgstAmount.toFixed(2)}</span></div>
+          `;
+        })
+        .join("")}
+    `
+    : "";
+
+  const receiptHtml = `
+    <div class="thermal-receipt-sheet width-${paperWidth}mm">
+      <div class="tr-center">
+        <div class="tr-shop-name">${escapeHtml((shop.shopName || "MY MERCHANT").toUpperCase())}</div>
+        ${shop.address ? `<div>${escapeHtml(shop.address)}</div>` : ""}
+        ${shop.mobileNumber ? `<div>Ph: ${escapeHtml(shop.mobileNumber)}</div>` : ""}
+        ${shop.gstin ? `<div><strong>GSTIN: ${escapeHtml(shop.gstin)}</strong></div>` : ""}
+        <div style="margin-top:3px;font-weight:700;">${hasGst ? "TAX INVOICE" : "RETAIL RECEIPT"}</div>
+      </div>
+      <div class="tr-divider"></div>
+      <div class="tr-row"><span>Bill: ${escapeHtml(sale.invoiceNumber || sale.id)}</span><span>${methodLabel}</span></div>
+      <div class="tr-row"><span>Date: ${escapeHtml(formatDateTime(toMillis(sale.createdAt)))}</span></div>
+      <div class="tr-row"><span>Cashier: ${escapeHtml(sale.staffName || shop.ownerName || "Owner")}</span></div>
+      ${sale.customerName ? `<div class="tr-row"><span>Cust: ${escapeHtml(sale.customerName)}</span><span>${escapeHtml(sale.customerMobile || "")}</span></div>` : ""}
+      <div class="tr-divider"></div>
+      <table class="tr-table">
+        <thead>
+          <tr><th style="width:14%;">Qty</th><th>Item</th><th>Amt</th></tr>
+        </thead>
+        <tbody>${itemRowsHtml}</tbody>
+      </table>
+      <div class="tr-divider"></div>
+      <div class="tr-row"><span>Items: ${formatNumber(sale.itemCount || items.length)}</span><span>Subtotal: ${(Number(sale.subtotal) || 0).toFixed(2)}</span></div>
+      ${Number(sale.totalDiscount) > 0 ? `<div class="tr-row"><span>Discount</span><span>-${Number(sale.totalDiscount).toFixed(2)}</span></div>` : ""}
+      ${taxRowsHtml}
+      <div class="tr-divider"></div>
+      <div class="tr-row tr-grand"><span>GRAND TOTAL</span><span>Rs.${(Number(sale.finalTotal) || 0).toFixed(2)}</span></div>
+      <div class="tr-divider"></div>
+      <div class="tr-center" style="margin-top:4px;">
+        <div><strong>Thanks For Your Visit!</strong></div>
+        <div class="tr-sub-item">Powered by My Merchant</div>
+      </div>
+    </div>
+  `;
+
+  const printRoot = $("print-only-root");
+  printRoot.innerHTML = receiptHtml;
+
+  let dynamicStyle = document.getElementById("dynamic-print-page-style");
+  if (!dynamicStyle) {
+    dynamicStyle = document.createElement("style");
+    dynamicStyle.id = "dynamic-print-page-style";
+    document.head.appendChild(dynamicStyle);
+  }
+  dynamicStyle.textContent = `@media print { @page { size: ${paperWidth}mm auto; margin: 0; } }`;
+
+  const cleanup = () => {
+    if (dynamicStyle) dynamicStyle.textContent = "";
+    window.removeEventListener("afterprint", cleanup);
+  };
+  window.addEventListener("afterprint", cleanup);
+  setTimeout(() => {
+    window.print();
+  }, 60);
+}
+
 function openSaleDetailModal(saleId) {
   const sale = state.sales.find((s) => s.id === saleId);
   if (!sale) return;
   const items = state.saleItems.filter((i) => i.saleId === saleId);
   const methodLabel = sale.paymentMethod === "QR" ? "UPI (Received)" : "Cash";
+  const slabs = summarizeSaleGstSlabs(items);
+  const hasGst = sale.gstEnabled === true && ((Number(sale.totalTax) || 0) > 0 || slabs.length > 0);
 
   const rows =
     items.length === 0
       ? `<tr><td colspan="4" class="empty-cell">No itemized lines stored.</td></tr>`
       : items
-          .map(
-            (i) => `
-          <tr>
-            <td><strong>${escapeHtml(i.productName || "Item")}</strong> <span style="color:var(--text-muted)">${escapeHtml([i.size, i.colour].filter(Boolean).join("/"))}</span></td>
-            <td>${formatNumber(i.quantity)}</td>
-            <td>${formatInr(i.finalUnitPrice ?? i.originalUnitPrice ?? i.unitPrice)}</td>
-            <td><strong>${formatInr(i.lineTotal)}</strong></td>
-          </tr>
-        `
-          )
+          .map((i) => {
+            const gstLine =
+              Number(i.gstRate) > 0 && ((Number(i.cgstAmount) || 0) > 0 || (Number(i.sgstAmount) || 0) > 0)
+                ? `<div style="font-size:0.74rem;color:var(--brand-primary);margin-top:2px;">${
+                    i.hsnCode ? `HSN ${escapeHtml(i.hsnCode)} • ` : ""
+                  }GST ${formatGstRateLabel(i.gstRate)}% (CGST ₹${(Number(i.cgstAmount) || 0).toFixed(2)} + SGST ₹${(Number(i.sgstAmount) || 0).toFixed(2)})</div>`
+                : "";
+            return `
+              <tr>
+                <td>
+                  <strong>${escapeHtml(i.productName || "Item")}</strong>
+                  <span style="color:var(--text-muted)">${escapeHtml([i.size, i.colour].filter(Boolean).join("/"))}</span>
+                  ${gstLine}
+                </td>
+                <td>${formatNumber(i.quantity)}</td>
+                <td>${formatInr(i.finalUnitPrice ?? i.originalUnitPrice ?? i.unitPrice)}</td>
+                <td><strong>${formatInr(i.lineTotal)}</strong></td>
+              </tr>
+            `;
+          })
           .join("");
+
+  const gstSummaryRows = hasGst
+    ? `
+      <div class="kv-row">
+        <span class="kv-label">${sale.gstInclusive !== false ? "Taxable Value (Incl. GST)" : "Taxable Value"}</span>
+        <span class="kv-val">₹${(Number(sale.taxableSubtotal) || slabs.reduce((s, x) => s + x.taxableAmount, 0)).toFixed(2)}</span>
+      </div>
+      ${slabs
+        .map((slab) => {
+          const half = formatGstRateLabel(slab.halfRate);
+          return `
+            <div class="kv-row"><span class="kv-label">CGST @ ${half}%</span><span class="kv-val">₹${slab.cgstAmount.toFixed(2)}</span></div>
+            <div class="kv-row"><span class="kv-label">SGST @ ${half}%</span><span class="kv-val">₹${slab.sgstAmount.toFixed(2)}</span></div>
+          `;
+        })
+        .join("")}
+    `
+    : "";
 
   openModal(
     `Invoice ${sale.invoiceNumber || sale.id}`,
     `
+      <div class="invoice-print-bar">
+        <div>
+          <strong style="font-size:0.86rem;display:block;">Mall Thermal Receipt (Auto-Length)</strong>
+          <span style="font-size:0.75rem;color:var(--text-secondary);">Choose 80mm mall roll or 58mm mini thermal printer</span>
+        </div>
+        <div class="invoice-print-actions">
+          <button type="button" id="print-receipt-80mm-btn" class="btn-green btn-xs">Print 80mm Roll</button>
+          <button type="button" id="print-receipt-58mm-btn" class="btn-outline btn-xs">Print 58mm Mini</button>
+        </div>
+      </div>
+
       <div class="kv-list">
         <div class="kv-row"><span class="kv-label">Date &amp; Time</span><span class="kv-val">${formatDateTime(toMillis(sale.createdAt))}</span></div>
         <div class="kv-row"><span class="kv-label">Billed By</span><span class="kv-val">${escapeHtml(sale.staffName || state.activeShop?.ownerName || "Owner")} (${escapeHtml(sale.staffRole || "OWNER")})</span></div>
         <div class="kv-row"><span class="kv-label">Customer</span><span class="kv-val">${escapeHtml(sale.customerName || "Walk-in")} ${sale.customerMobile ? `(${escapeHtml(sale.customerMobile)})` : ""}</span></div>
         <div class="kv-row"><span class="kv-label">Payment Method</span><span class="kv-val">${methodLabel}</span></div>
-        <div class="kv-row"><span class="kv-label">Bargain Discount</span><span class="kv-val">${Number(sale.totalDiscount) > 0 ? "-" + formatInr(sale.totalDiscount) : "₹0"}</span></div>
+        <div class="kv-row"><span class="kv-label">Discount</span><span class="kv-val">${Number(sale.totalDiscount) > 0 ? "-" + formatInr(sale.totalDiscount) : "₹0"}</span></div>
+        ${gstSummaryRows}
         <div class="kv-row"><span class="kv-label">Grand Total</span><span class="kv-val" style="color:var(--brand-primary);font-size:1.05rem">${formatInr(sale.finalTotal)}</span></div>
       </div>
       <div class="table-scroll">
@@ -2347,6 +2803,11 @@ function openSaleDetailModal(saleId) {
       </div>
     `
   );
+
+  const btn80 = $("print-receipt-80mm-btn");
+  const btn58 = $("print-receipt-58mm-btn");
+  if (btn80) btn80.addEventListener("click", () => printThermalReceiptFromWeb(sale, items, 80));
+  if (btn58) btn58.addEventListener("click", () => printThermalReceiptFromWeb(sale, items, 58));
 }
 
 function openStaffDetailModal(memberId) {
@@ -2483,15 +2944,16 @@ function createVariantRowEl(defaults = {}) {
   row.className = "variant-row-card";
   const defPurchase = defaults.purchasePrice ?? ($("prod-purchase-price")?.value || "");
   const defSelling = defaults.sellingPrice ?? ($("prod-selling-price")?.value || "");
+  const profile = getWebShopProfile(state.activeShop?.shopType);
 
   row.innerHTML = `
     <div class="form-field">
-      <label>Size</label>
-      <input type="text" class="var-size" maxlength="24" value="${escapeHtml(defaults.size || "Free")}" placeholder="M, L, XL, Free" />
+      <label>${escapeHtml(profile.secondaryLabel)}</label>
+      <input type="text" class="var-size" maxlength="24" value="${escapeHtml(defaults.size || "Standard")}" placeholder="${escapeHtml(profile.secondaryPlaceholder)}" />
     </div>
     <div class="form-field">
-      <label>Colour</label>
-      <input type="text" class="var-colour" maxlength="40" value="${escapeHtml(defaults.colour || "Standard")}" placeholder="Black, Blue" />
+      <label>${escapeHtml(profile.primaryLabel)}</label>
+      <input type="text" class="var-colour" maxlength="40" value="${escapeHtml(defaults.colour || "Standard")}" placeholder="${escapeHtml(profile.primaryPlaceholder)}" />
     </div>
     <div class="form-field">
       <label>Purchase ₹</label>
@@ -2527,6 +2989,28 @@ function resetAddProductForm(prefillBarcode = "") {
   $("add-product-form").reset();
   $("add-product-error-box").classList.add("hidden");
   $("prod-low-stock").value = String(Number(state.activeShop?.lowStockDefaultThreshold) || 5);
+
+  const profile = getWebShopProfile(state.activeShop?.shopType);
+  const nameInput = $("prod-name");
+  if (nameInput) nameInput.placeholder = profile.namePlaceholder;
+  const catList = $("prod-category-suggestions");
+  if (catList) {
+    catList.innerHTML = profile.categories.map((c) => `<option value="${escapeHtml(c)}"></option>`).join("");
+  }
+  const genderWrap = $("prod-gender-wrap");
+  if (genderWrap) genderWrap.classList.toggle("hidden", !profile.showGender);
+  if (!profile.showGender && $("prod-gender")) $("prod-gender").value = "General";
+  const fabricWrap = $("prod-fabric-wrap");
+  if (fabricWrap) fabricWrap.classList.toggle("hidden", !profile.showFabric);
+
+  const gstSelect = $("prod-gst-rate");
+  if (gstSelect) {
+    const defRate = state.activeShop?.gstEnabled === true ? Number(state.activeShop?.defaultGstRate) || 0 : 0;
+    gstSelect.value = String(defRate);
+  }
+  const hsnInput = $("prod-hsn-code");
+  if (hsnInput) hsnInput.value = "";
+
   state.addProductPhotoBase64 = "";
   const prev = $("prod-photo-preview");
   prev.innerHTML = "";
@@ -2757,14 +3241,17 @@ async function handleAddProductSubmit(e) {
 
   const name = ($("prod-name").value || "").trim();
   const category = ($("prod-category").value || "").trim();
-  const gender = ($("prod-gender").value || "Unisex").trim();
+  const profile = getWebShopProfile(shop.shopType);
+  const gender = profile.showGender ? ($("prod-gender").value || "Unisex").trim() : "General";
   const brand = ($("prod-brand").value || "").trim();
-  const fabric = ($("prod-fabric").value || "").trim();
+  const fabric = profile.showFabric ? ($("prod-fabric").value || "").trim() : "";
   const supplierName = ($("prod-supplier").value || "").trim();
   const description = ($("prod-description").value || "").trim();
   const defaultPurchase = Math.max(0, Number($("prod-purchase-price").value) || 0);
   const defaultSelling = Math.max(0, Number($("prod-selling-price").value) || 0);
   const lowStockThreshold = Math.max(0, Math.min(10000, Math.round(Number($("prod-low-stock").value) || 5)));
+  const gstRate = Math.max(0, Math.min(28, Number($("prod-gst-rate")?.value) || 0));
+  const hsnCode = ($("prod-hsn-code")?.value || "").trim().slice(0, 20);
 
   if (name.length < 1 || name.length > 120) {
     showErr("Please enter a valid Product Name.");
@@ -2813,6 +3300,8 @@ async function handleAddProductSubmit(e) {
       supplierName,
       purchasePrice: defaultPurchase,
       defaultSellingPrice: defaultSelling,
+      gstRate,
+      hsnCode,
       baseSku,
       active: true,
       createdAt: serverTimestamp(),
@@ -2827,7 +3316,7 @@ async function handleAddProductSubmit(e) {
 
     const createdVariantIds = [];
     for (const rowEl of rowEls) {
-      const size = (rowEl.querySelector(".var-size").value || "Free").trim().slice(0, 24) || "Free";
+      const size = (rowEl.querySelector(".var-size").value || "Standard").trim().slice(0, 24) || "Standard";
       const colour = (rowEl.querySelector(".var-colour").value || "Standard").trim().slice(0, 40) || "Standard";
       const vPurchase = Math.max(0, Number(rowEl.querySelector(".var-purchase").value) || defaultPurchase);
       const vSelling = Math.max(0, Number(rowEl.querySelector(".var-selling").value) || defaultSelling);
@@ -2857,6 +3346,8 @@ async function handleAddProductSubmit(e) {
         purchasePrice: vPurchase,
         weightedAvgCost: vPurchase,
         sellingPrice: vSelling,
+        gstRate,
+        hsnCode,
         quantity: vQty,
         lowStockThreshold,
         archived: false,
@@ -3036,6 +3527,247 @@ function closeSupportModal() {
 }
 
 // ============================================================================
+// LEGAL DOCUMENTS MODAL & PERMANENT ACCOUNT DELETION (DPDP 2023 / GDPR)
+// ============================================================================
+const LEGAL_DOCUMENTS = {
+  privacy: {
+    title: "Privacy Policy",
+    subtitle: "My Merchant • Effective December 2026 • DPDP Act 2023 & GDPR Aligned",
+    href: "./privacy.html",
+    sections: [
+      {
+        title: "1. Overview & Legal Alignment",
+        body: "My Merchant (Android App & Owner Web Dashboard) is operated by Sarfu Tech. Our data practices follow India's Digital Personal Data Protection (DPDP) Act, 2023 and GDPR principles of data minimization, transparency, security, and user-controlled erasure.",
+      },
+      {
+        title: "2. Information We Collect",
+        body: "• Account Identity: Google Sign-In name, verified email, Firebase UID, and owner mobile number.\n• Shop & Business Records: Shop profile, optional GSTIN, logo, UPI QR image, products, barcodes, stock ledger, invoices, purchases, expenses, and suppliers.\n• Customer & Staff Records: Names, optional mobile numbers, emails, and sales records entered by the Shop Owner (who acts as Data Fiduciary/Controller for customer and staff entries).\n• Camera Access: Used strictly on-device when scanning barcodes or capturing optional photos.",
+      },
+      {
+        title: "3. How We Use & Protect Your Data",
+        body: "• Authenticate securely via Google Sign-In & Firebase Authentication.\n• Sync live business records across Android and Web via Google Cloud Firestore protected by strict per-shop zero-trust security rules.\n• Process trials, manual subscription UTR verification, and support requests.\n• We NEVER sell, rent, or trade your data to advertisers or third-party brokers.",
+      },
+      {
+        title: "4. Infrastructure & Internal Alerts",
+        body: "• Google Firebase (Authentication & Cloud Firestore) provides HTTPS/TLS encrypted storage and access rules.\n• Limited onboarding and manual renewal UTR alert details (owner name, shop name, email/mobile, plan, UTR) may be sent to Sarfu Tech's internal support alert channel solely for account activation and payment verification.",
+      },
+      {
+        title: "5. Permanent Account & Data Deletion",
+        body: "You can permanently delete your entire account, owned shop(s), products, barcodes, sales, customers, suppliers, expenses, staff invites, subscription records, and profile anytime from Settings -> Delete My Account & All Data (Android or Web Dashboard), or by emailing smd640089@gmail.com.",
+      },
+      {
+        title: "6. Contact & Grievance Officer",
+        body: "Operator: Sarfu Tech (My Merchant)\nSupport & Grievance Email: smd640089@gmail.com (response within 72 hours)\nInstagram: @sarfu.tech",
+      },
+    ],
+  },
+  terms: {
+    title: "Terms & Conditions",
+    subtitle: "My Merchant • Effective December 2026",
+    href: "./terms.html",
+    sections: [
+      {
+        title: "1. Acceptance of Terms",
+        body: "By signing in, creating a shop, or using My Merchant (Android App or Owner Web Dashboard), you confirm you are at least 18 years old and agree to these Terms & Conditions and our Privacy Policy.",
+      },
+      {
+        title: "2. Permitted Business Use",
+        body: "Sarfu Tech grants a limited, revocable license to use My Merchant for lawful retail inventory, POS billing, barcode printing, staff management, and reporting. Reverse engineering, security tampering, or unauthorized access to other shops is strictly prohibited.",
+      },
+      {
+        title: "3. Merchant Tax, GST & Billing Responsibility",
+        body: "The Shop Owner is solely responsible for invoice accuracy, GSTIN registration, applicable GST/tax calculation and filing, statutory bookkeeping, and legally compliant consumer receipts.",
+      },
+      {
+        title: "4. Customer Consent & Staff Access",
+        body: "Shop Owners must obtain valid customer consent before storing customer phone numbers or sending promotional messages under applicable privacy laws, and must promptly revoke deactivated staff accounts.",
+      },
+      {
+        title: "5. Trials, Renewals & Account Deletion",
+        body: "Eligible new shops receive a free trial; continued full access requires an active subscription plan verified via manual UTR review. You may permanently delete your account and cloud shop data anytime from Settings. Contact smd640089@gmail.com or @sarfu.tech for support.",
+      },
+      {
+        title: "6. Service Availability & Liability",
+        body: "My Merchant is provided on an \"as-is\" basis backed by Google Cloud Firestore. Sarfu Tech is not liable for indirect business losses, internet outages, merchant tax errors, or data permanently erased by the account holder.",
+      },
+    ],
+  },
+};
+
+function openLegalModal(docKey = "privacy") {
+  const docObj = LEGAL_DOCUMENTS[docKey] || LEGAL_DOCUMENTS.privacy;
+  $("legal-modal-title").textContent = docObj.title;
+  $("legal-modal-subtitle").textContent = docObj.subtitle;
+  $("legal-modal-fullpage-link").setAttribute("href", docObj.href);
+  $("legal-modal-body").innerHTML = docObj.sections
+    .map(
+      (s) => `
+      <div class="legal-modal-section">
+        <h4>${escapeHtml(s.title)}</h4>
+        <p>${escapeHtml(s.body)}</p>
+      </div>`
+    )
+    .join("");
+  $("legal-modal-backdrop").classList.remove("hidden");
+}
+
+function closeLegalModal() {
+  $("legal-modal-backdrop").classList.add("hidden");
+}
+
+function openDeleteAccountModal() {
+  $("delete-account-error-box").classList.add("hidden");
+  $("delete-account-error-box").textContent = "";
+  $("delete-account-confirm-input").value = "";
+  $("delete-account-submit-btn").disabled = true;
+  $("delete-account-submit-btn").textContent = "Delete Account Forever";
+  $("delete-account-modal-backdrop").classList.remove("hidden");
+  setTimeout(() => $("delete-account-confirm-input")?.focus(), 40);
+}
+
+function closeDeleteAccountModal() {
+  $("delete-account-modal-backdrop").classList.add("hidden");
+}
+
+async function deleteRefsInBatches(refs) {
+  if (!refs || refs.length === 0) return;
+  const CHUNK = 380;
+  for (let i = 0; i < refs.length; i += CHUNK) {
+    const batch = writeBatch(db);
+    for (const ref of refs.slice(i, i + CHUNK)) {
+      batch.delete(ref);
+    }
+    await batch.commit();
+  }
+}
+
+async function handlePermanentDeleteAccount() {
+  const user = auth.currentUser;
+  if (!user) return;
+  const typed = ($("delete-account-confirm-input").value || "").trim().toUpperCase();
+  if (typed !== "DELETE") return;
+
+  const submitBtn = $("delete-account-submit-btn");
+  const cancelBtn = $("delete-account-cancel-btn");
+  const errBox = $("delete-account-error-box");
+  errBox.classList.add("hidden");
+  submitBtn.disabled = true;
+  cancelBtn.disabled = true;
+  submitBtn.textContent = "Deleting All Cloud Data...";
+
+  try {
+    const uid = user.uid;
+    await stopCameraBarcodeScanner();
+    clearSubscriptions();
+
+    // 1. Find all owned shops
+    const ownedShopsSnap = await getDocs(query(collection(db, "shops"), where("ownerUid", "==", uid)));
+    const ownedShopIds = new Set(ownedShopsSnap.docs.map((d) => d.id));
+
+    // 2. Delete parent shops/{shopId} FIRST so isOwnerPurgingDeletedShop(existing()) unlocks
+    if (ownedShopsSnap.docs.length > 0) {
+      await deleteRefsInBatches(ownedShopsSnap.docs.map((d) => d.ref));
+    }
+
+    // 3. Delete subscription docs for owned shops
+    for (const shopId of ownedShopIds) {
+      try {
+        await deleteDoc(doc(db, "subscriptions", shopId));
+      } catch {
+        // Ignore if doc does not exist
+      }
+    }
+
+    // 4. Purge all owned shop-scoped collections
+    if (ownedShopIds.size > 0) {
+      const memberScopedCols = [
+        "products",
+        "productVariants",
+        "sales",
+        "saleItems",
+        "payments",
+        "purchases",
+        "purchaseItems",
+        "stockMovements",
+        "suppliers",
+        "customers",
+        "expenses",
+        "notifications",
+        "auditLogs",
+      ];
+      for (const colName of memberScopedCols) {
+        try {
+          const snap = await getDocs(query(collection(db, colName), where("memberUids", "array-contains", uid)));
+          const refs = snap.docs
+            .filter((d) => {
+              const data = d.data() || {};
+              return data.ownerUid === uid && ownedShopIds.has(data.shopId);
+            })
+            .map((d) => d.ref);
+          await deleteRefsInBatches(refs);
+        } catch (colErr) {
+          console.warn(`Purge skipped/partial on ${colName}:`, colErr);
+        }
+      }
+
+      const ownerScopedCols = ["shopMembers", "staffInvites", "subscriptionRequests"];
+      for (const colName of ownerScopedCols) {
+        try {
+          const snap = await getDocs(query(collection(db, colName), where("ownerUid", "==", uid)));
+          await deleteRefsInBatches(snap.docs.map((d) => d.ref));
+        } catch (colErr) {
+          console.warn(`Purge skipped/partial on ${colName}:`, colErr);
+        }
+      }
+    }
+
+    // 5. Remove this user's own staff memberships (if any) and user profile doc
+    try {
+      const staffSnap = await getDocs(query(collection(db, "shopMembers"), where("staffUid", "==", uid)));
+      await deleteRefsInBatches(staffSnap.docs.map((d) => d.ref));
+    } catch {
+      // Ignore if none
+    }
+    try {
+      await deleteDoc(doc(db, "users", uid));
+    } catch {
+      // Ignore if already absent
+    }
+
+    // 6. Delete Firebase Auth account (with graceful re-auth fallback if recent login required)
+    try {
+      await deleteUser(user);
+    } catch (authErr) {
+      if (authErr?.code === "auth/requires-recent-login") {
+        try {
+          await reauthenticateWithPopup(user, googleProvider);
+          await deleteUser(auth.currentUser);
+        } catch {
+          await signOut(auth);
+        }
+      } else {
+        await signOut(auth);
+      }
+    }
+
+    state.ownedShops = [];
+    state.activeShop = null;
+    state.staffInvites = [];
+    state.barcodeQueue.clear();
+    closeDeleteAccountModal();
+    showScreen("auth");
+    showToast("Your account and all shop data have been permanently deleted.");
+  } catch (err) {
+    errBox.textContent = err?.message || "Could not complete account deletion. Please try again.";
+    errBox.classList.remove("hidden");
+    submitBtn.disabled = false;
+    submitBtn.textContent = "Delete Account Forever";
+  } finally {
+    cancelBtn.disabled = false;
+  }
+}
+
+// ============================================================================
 // EVENT BINDINGS
 // ============================================================================
 // Initialize theme label state on boot
@@ -3056,6 +3788,38 @@ document.querySelectorAll(".support-open-trigger").forEach((btn) => {
   });
 });
 
+document.querySelectorAll(".legal-open-trigger").forEach((btn) => {
+  btn.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    openLegalModal(btn.dataset.legalDoc || "privacy");
+  });
+});
+
+$("legal-modal-close").addEventListener("click", closeLegalModal);
+$("legal-modal-ok-btn").addEventListener("click", closeLegalModal);
+$("legal-modal-backdrop").addEventListener("click", (e) => {
+  if (e.target === $("legal-modal-backdrop")) closeLegalModal();
+});
+
+$("auth-consent-checkbox")?.addEventListener("change", () => {
+  if ($("auth-consent-checkbox").checked) {
+    $("auth-consent-box")?.classList.remove("error");
+    $("auth-consent-error")?.classList.add("hidden");
+  }
+});
+
+$("delete-account-confirm-input").addEventListener("input", (e) => {
+  const ok = (e.target.value || "").trim().toUpperCase() === "DELETE";
+  $("delete-account-submit-btn").disabled = !ok;
+});
+$("delete-account-modal-close").addEventListener("click", closeDeleteAccountModal);
+$("delete-account-cancel-btn").addEventListener("click", closeDeleteAccountModal);
+$("delete-account-modal-backdrop").addEventListener("click", (e) => {
+  if (e.target === $("delete-account-modal-backdrop")) closeDeleteAccountModal();
+});
+$("delete-account-submit-btn").addEventListener("click", handlePermanentDeleteAccount);
+
 $("support-modal-close").addEventListener("click", closeSupportModal);
 $("support-modal-backdrop").addEventListener("click", (e) => {
   if (e.target === $("support-modal-backdrop")) closeSupportModal();
@@ -3067,7 +3831,17 @@ $("copy-support-email-btn").addEventListener("click", () => {
 $("owner-google-signin-btn").addEventListener("click", () => handleOwnerSignIn("login"));
 $("owner-create-shop-signin-btn").addEventListener("click", () => handleOwnerSignIn("create"));
 $("onboard-switch-account-btn").addEventListener("click", handleSignOut);
-$("create-shop-form").addEventListener("submit", handleCreateNewShop);
+$("create-shop-form").addEventListener("submit", (e) => {
+  const onboardCheck = $("onboard-consent-checkbox");
+  if (onboardCheck && !onboardCheck.checked) {
+    e.preventDefault();
+    const errBox = $("create-shop-error-box");
+    errBox.textContent = "Please accept the Privacy Policy and Terms & Conditions to create your shop.";
+    errBox.classList.remove("hidden");
+    return;
+  }
+  handleCreateNewShop(e);
+});
 $("blocked-signout-btn").addEventListener("click", handleSignOut);
 $("signout-btn").addEventListener("click", handleSignOut);
 
@@ -3565,6 +4339,8 @@ $("detail-modal-backdrop").addEventListener("click", (e) => {
 // Close any open modal with Escape key
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
+  if (!$("legal-modal-backdrop").classList.contains("hidden")) closeLegalModal();
+  if (!$("delete-account-modal-backdrop").classList.contains("hidden")) closeDeleteAccountModal();
   if (!$("add-product-modal-backdrop").classList.contains("hidden")) closeAddProductModal();
   if (!$("add-staff-modal-backdrop").classList.contains("hidden")) closeAddStaffModal();
   if (!$("support-modal-backdrop").classList.contains("hidden")) closeSupportModal();

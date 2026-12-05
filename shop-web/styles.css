@@ -3192,5 +3192,372 @@ html, body {
     page-break-after: auto !important;
     break-after: auto !important;
   }
+
+  /* Mall-Style Thermal POS Receipt (Strictly 80mm or 58mm Continuous Roll) */
+  #print-only-root .thermal-receipt-sheet {
+    font-family: "Courier New", Courier, monospace !important;
+    color: #000000 !important;
+    background: #FFFFFF !important;
+    margin: 0 auto !important;
+    padding: 3mm 2.5mm 6mm !important;
+    box-sizing: border-box !important;
+    line-height: 1.32 !important;
+  }
+
+  #print-only-root .thermal-receipt-sheet.width-80mm {
+    width: 78mm !important;
+    font-size: 11px !important;
+  }
+
+  #print-only-root .thermal-receipt-sheet.width-58mm {
+    width: 56mm !important;
+    font-size: 9.5px !important;
+  }
+
+  #print-only-root .tr-center {
+    text-align: center !important;
+  }
+
+  #print-only-root .tr-shop-name {
+    font-weight: 800 !important;
+    font-size: 1.25em !important;
+    letter-spacing: 0.03em !important;
+    margin-bottom: 2px !important;
+  }
+
+  #print-only-root .tr-divider {
+    border-top: 1px dashed #000000 !important;
+    margin: 5px 0 !important;
+  }
+
+  #print-only-root .tr-row {
+    display: flex !important;
+    justify-content: space-between !important;
+    gap: 6px !important;
+  }
+
+  #print-only-root .tr-table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    font-size: inherit !important;
+  }
+
+  #print-only-root .tr-table th,
+  #print-only-root .tr-table td {
+    padding: 2px 0 !important;
+    vertical-align: top !important;
+    text-align: left !important;
+  }
+
+  #print-only-root .tr-table th:last-child,
+  #print-only-root .tr-table td:last-child {
+    text-align: right !important;
+    white-space: nowrap !important;
+  }
+
+  #print-only-root .tr-grand {
+    font-weight: 800 !important;
+    font-size: 1.18em !important;
+    margin-top: 3px !important;
+  }
+
+  #print-only-root .tr-sub-item {
+    font-size: 0.88em !important;
+    color: #222222 !important;
+  }
 }
+
+.invoice-print-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  margin-bottom: 14px;
+}
+
+.invoice-print-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.settings-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  margin-bottom: 12px;
+}
+
+.settings-toggle-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--brand-primary);
+  cursor: pointer;
+}
+
+/* ============================================================================
+   LEGAL CONSENT, PUBLIC POLICY PAGES & DANGER ZONE ACCOUNT DELETION
+   ============================================================================ */
+.legal-consent-box {
+  text-align: left;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  padding: 11px 13px;
+  margin-bottom: 14px;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.legal-consent-box.error {
+  border-color: #DC2626;
+  background: rgba(220, 38, 38, 0.08);
+}
+
+.legal-consent-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.legal-consent-label input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  margin-top: 2px;
+  accent-color: var(--brand-primary);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.legal-inline-btn {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--brand-primary);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.legal-consent-error {
+  margin-top: 7px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #DC2626;
+}
+
+.auth-legal-links {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 0.77rem;
+  color: var(--text-muted);
+}
+
+.auth-legal-links a {
+  color: var(--text-secondary);
+  text-decoration: underline;
+  font-weight: 600;
+}
+
+.auth-legal-links a:hover {
+  color: var(--brand-primary);
+}
+
+.support-legal-footer {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.legal-modal-scroll {
+  max-height: 62vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.legal-modal-section h4 {
+  margin: 0 0 5px;
+  font-size: 0.92rem;
+  color: var(--brand-primary);
+}
+
+.legal-modal-section p {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.55;
+  color: var(--text-primary);
+  white-space: pre-line;
+}
+
+.danger-zone-card {
+  border: 1px solid rgba(220, 38, 38, 0.35) !important;
+}
+
+.danger-zone-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(220, 38, 38, 0.06);
+  border: 1px solid rgba(220, 38, 38, 0.25);
+  margin-top: 14px;
+}
+
+.btn-danger-outline {
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 11px;
+  border: 1.5px solid #DC2626;
+  background: transparent;
+  color: #DC2626;
+  font-weight: 700;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.btn-danger-outline:hover {
+  background: #DC2626;
+  color: #FFFFFF;
+}
+
+.btn-danger-solid {
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 11px;
+  border: none;
+  background: #DC2626;
+  color: #FFFFFF;
+  font-weight: 700;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.btn-danger-solid:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Standalone Legal Pages (privacy.html & terms.html) */
+.legal-page-body {
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text-primary);
+  padding: 28px 16px 56px;
+}
+
+.legal-page-wrap {
+  max-width: 860px;
+  margin: 0 auto;
+}
+
+.legal-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+
+.legal-brand-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.legal-brand-logo {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  object-fit: contain;
+  box-shadow: var(--shadow-sm);
+}
+
+.legal-page-title {
+  margin: 0;
+  font-family: "Plus Jakarta Sans", "Inter", sans-serif;
+  font-size: 1.6rem;
+  font-weight: 800;
+}
+
+.legal-page-meta {
+  margin: 4px 0 0;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.legal-header-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.legal-page-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 26px 28px;
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.legal-section h2 {
+  margin: 0 0 8px;
+  font-size: 1.04rem;
+  font-weight: 800;
+  color: var(--brand-primary);
+}
+
+.legal-section p,
+.legal-section li {
+  font-size: 0.9rem;
+  line-height: 1.65;
+  color: var(--text-primary);
+}
+
+.legal-section ul {
+  margin: 6px 0 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.legal-section a {
+  color: var(--brand-primary);
+  font-weight: 600;
+}
+
 

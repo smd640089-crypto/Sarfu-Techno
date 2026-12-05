@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Privacy Policy — My Merchant by Sarfu Tech</title>
+  <meta name="description" content="Privacy Policy and Data Deletion Guide for My Merchant Android App and Owner Web Dashboard by Sarfu Tech." />
+  <meta name="theme-color" content="#6428D9" />
+  <link rel="icon" type="image/png" href="./my-merchant-logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("my_merchant_shopweb_theme");
+        var theme = saved === "dark" || saved === "light"
+          ? saved
+          : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        document.documentElement.setAttribute("data-theme", theme);
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body class="legal-page-body">
+  <div class="legal-page-wrap">
+    <header class="legal-page-header">
+      <div class="legal-brand-row">
+        <img src="./my-merchant-logo.png" alt="My Merchant Logo" class="legal-brand-logo" />
+        <div>
+          <div class="auth-eyebrow" style="margin-bottom:4px;">MY MERCHANT • SARFU TECH</div>
+          <h1 class="legal-page-title">Privacy Policy</h1>
+          <p class="legal-page-meta">Effective Date: December 2026 &bull; Aligned with India DPDP Act 2023 &amp; GDPR Principles</p>
+        </div>
+      </div>
+      <div class="legal-header-actions">
+        <a href="./index.html" class="btn-outline btn-sm-link">&larr; Back to Dashboard</a>
+        <a href="./terms.html" class="btn-outline btn-sm-link">Terms &amp; Conditions</a>
+      </div>
+    </header>
+
+    <main class="legal-page-card">
+      <section class="legal-section">
+        <h2>1. Overview &amp; Scope</h2>
+        <p><strong>My Merchant</strong> (Android Application and Owner Web Dashboard) is operated by <strong>Sarfu Tech</strong>. We respect your privacy and protect business and personal information in alignment with India's Digital Personal Data Protection (DPDP) Act, 2023 and internationally recognized privacy standards including GDPR principles of transparency, data minimization, security, and user-controlled erasure.</p>
+      </section>
+
+      <section class="legal-section">
+        <h2>2. Information We Collect</h2>
+        <ul>
+          <li><strong>Account &amp; Identity Data:</strong> Your name, verified email address, and Google account identifier provided through Google Sign-In, plus the business mobile number entered during shop onboarding.</li>
+          <li><strong>Shop &amp; Business Records:</strong> Shop name, address, optional GSTIN, shop logo, optional customer UPI QR image, product catalog, barcodes/SKUs, stock ledger, sales invoices, purchases, expenses, and supplier entries.</li>
+          <li><strong>Customer &amp; Staff Records Entered by Merchants:</strong> Customer names, optional phone numbers, purchase totals, and staff profiles/emails/sales records entered by the Shop Owner. The Shop Owner acts as the Data Fiduciary/Controller for customer and staff details stored inside their shop workspace.</li>
+          <li><strong>Device Camera Permission:</strong> Used strictly on-device when you actively scan barcodes or capture optional product, logo, QR, or payment receipt photos. We never record background video or browse your device gallery without your explicit selection.</li>
+        </ul>
+      </section>
+
+      <section class="legal-section">
+        <h2>3. How We Use &amp; Protect Your Data</h2>
+        <ul>
+          <li>Authenticate you securely through Google Sign-In and Firebase Authentication.</li>
+          <li>Sync your inventory, POS sales, staff performance, and business reports securely in real time between your My Merchant Android app and Owner Web Dashboard using Google Cloud Firestore.</li>
+          <li>Enforce strict per-shop zero-trust Firestore security rules so other shops or unauthorized users cannot read or alter your records.</li>
+          <li>Manage free trials, manual subscription renewal verification, and support requests.</li>
+          <li><strong>No Data Selling:</strong> We never sell, rent, or share your personal or shop data with advertisers or third-party data brokers.</li>
+        </ul>
+      </section>
+
+      <section class="legal-section">
+        <h2>4. Trusted Infrastructure &amp; Sub-Processors</h2>
+        <ul>
+          <li><strong>Google Firebase (Authentication &amp; Cloud Firestore):</strong> Provides encrypted HTTPS/TLS transit, cloud database storage, and role-based security enforcement.</li>
+          <li><strong>Internal Onboarding &amp; Renewal Alerts:</strong> When you create a new shop or submit a manual subscription renewal UTR request, limited details (owner name, shop name, email/mobile, plan, and UTR reference) may be sent to Sarfu Tech's internal support alert channel strictly to verify activation and billing support.</li>
+        </ul>
+      </section>
+
+      <section class="legal-section" id="account-deletion">
+        <h2>5. Data Retention &amp; Permanent Account Deletion</h2>
+        <p>Your shop and profile data is retained only while your account remains active. You can permanently delete your entire account and all linked cloud data at any time:</p>
+        <ul>
+          <li><strong>In the Android App:</strong> Open <em>Settings &rarr; Legal, Privacy &amp; Data Control &rarr; Delete My Account &amp; All Data</em> and confirm by typing <code>DELETE</code>.</li>
+          <li><strong>In the Owner Web Dashboard:</strong> Open <em>Settings &rarr; Legal, Privacy &amp; Danger Zone &rarr; Delete Account &amp; All Shop Data</em> and confirm by typing <code>DELETE</code>.</li>
+          <li><strong>By Email Request:</strong> Email <a href="mailto:smd640089@gmail.com">smd640089@gmail.com</a> from your registered Google email with subject <em>Account Deletion Request</em>.</li>
+        </ul>
+        <p>Once confirmed in-app or on web, your owned shop(s), products, barcodes, stock movements, sales invoices, payments, purchases, suppliers, customers, expenses, staff invites, subscription records, and user profile are permanently erased immediately and cannot be recovered.</p>
+      </section>
+
+      <section class="legal-section">
+        <h2>6. Your Privacy Rights &amp; Age Requirement</h2>
+        <ul>
+          <li><strong>Access &amp; Correction:</strong> Review and edit your account and shop details anytime.</li>
+          <li><strong>Erasure:</strong> Permanently delete your account and cloud records directly in-app or via email.</li>
+          <li><strong>Withdraw Consent:</strong> Discontinue use and erase your account at any time.</li>
+          <li><strong>Children's Privacy:</strong> My Merchant is a business tool intended strictly for adults aged 18 and above. We do not knowingly collect data from children.</li>
+        </ul>
+      </section>
+
+      <section class="legal-section">
+        <h2>7. Privacy &amp; Grievance Contact</h2>
+        <p>
+          <strong>Operator:</strong> Sarfu Tech (My Merchant)<br />
+          <strong>Support &amp; Grievance Email:</strong> <a href="mailto:smd640089@gmail.com">smd640089@gmail.com</a> (typical response within 72 hours)<br />
+          <strong>Instagram:</strong> <a href="https://www.instagram.com/sarfu.tech?cnvx=MXkweG84MmU5YWFjdA==" target="_blank" rel="noopener noreferrer">@sarfu.tech</a>
+        </p>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
