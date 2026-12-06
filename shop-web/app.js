@@ -112,6 +112,11 @@ const state = {
   addProductMode: "manual",
   addProductPhotoBase64: "",
   addStaffPhotoBase64: "",
+  subSelectedPlan: "MONTHLY",
+  subUtrDraft: "",
+  subReceiptBase64: "",
+  subReceiptFileName: "",
+  subSubmitting: false,
   lastGeneratedInvite: null,
   unsubs: [],
   lazyListenersAttached: new Set(),
@@ -518,10 +523,13 @@ async function handleCreateNewShop(e) {
     // Read live billing config + check if user already used trial
     let trialDays = 7;
     let planPriceInr = 299;
+    let liveAppCfg = state.appConfig || null;
     try {
       const cfgSnap = await getDoc(doc(db, "appConfig", APP_CONFIG_DOC_ID));
       if (cfgSnap.exists()) {
         const cfg = cfgSnap.data();
+        liveAppCfg = cfg;
+        state.appConfig = cfg;
         if (Number.isFinite(Number(cfg.trialDays))) trialDays = Math.max(0, Math.min(365, Math.round(Number(cfg.trialDays))));
         if (Number.isFinite(Number(cfg.planPriceInr)) && Number(cfg.planPriceInr) >= 1) {
           planPriceInr = Math.round(Number(cfg.planPriceInr));
@@ -617,6 +625,22 @@ async function handleCreateNewShop(e) {
     showScreen("dashboard");
     attachShopListeners(createdShop);
     showToast(`Shop "${shopName}" created! Welcome to My Merchant.`);
+
+    // Fire non-blocking live alert to Admin Gmail / Webhook relay
+    dispatchShopWebAlert(
+      "NEW_SHOP_REGISTERED",
+      {
+        shopName,
+        ownerName,
+        mobileNumber,
+        email: String(user.email || "").trim().toLowerCase(),
+        shopType,
+        address,
+        accountType: "Shop Web (Chrome)",
+        trialDays: alreadyUsedTrial ? 0 : trialDays,
+      },
+      liveAppCfg
+    );
   } catch (err) {
     console.error("Create shop failed:", err);
     showErr(err?.message || "Could not create shop. Please try again.");
@@ -2591,7 +2615,128 @@ function renderSettingsTab() {
 }
 
 // ============================================================================
-// TAB 11: SUBSCRIPTION
+// LIVE ADMIN WEBHOOK RELAY (Gmail Apps Script / Universal Alerts 24/7)
+// ============================================================================
+function formatIstTimestampNow() {
+  try {
+    const formatted = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Kolkata",
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    }).format(new Date());
+    return `${formatted} IST`;
+  } catch {
+    return `${new Date().toLocaleString("en-IN")} IST`;
+  }
+}
+
+async function dispatchShopWebAlert(eventName, details = {}, cfgOverride = null) {
+  try {
+    let cfg = cfgOverride || state.appConfig;
+    if (!cfg || !cfg.telegramWebhookUrl) {
+      const snap = await getDoc(doc(db, "appConfig", APP_CONFIG_DOC_ID));
+      if (snap.exists()) {
+        cfg = snap.data();
+        state.appConfig = cfg;
+      }
+    }
+    if (!cfg) return;
+
+    const webhookUrl = String(cfg.telegramWebhookUrl || "").trim();
+    if (!webhookUrl.startsWith("https://")) return;
+
+    if (eventName === "NEW_SHOP_REGISTERED" && cfg.notifyOnNewAccount === false) return;
+    if (eventName === "NEW_UTR_SUBMITTED" && cfg.notifyOnUtrSubmit === false) return;
+
+    const payload = {
+      event: eventName,
+      projectName: "My Merchant",
+      adminPanelUrl: String(cfg.adminPanelUrl || "").trim().slice(0, 500),
+      timestampIst: formatIstTimestampNow(),
+      ...details,
+    };
+
+    await fetch(webhookUrl, {
+      method: "POST",
+      mode: "no-cors",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(payload),
+    });
+  } catch (err) {
+    console.warn("Non-fatal Shop Web alert webhook dispatch failed:", err?.message || err);
+  }
+}
+
+function getSubscriptionPlanOptions(cfg) {
+  const mPrice = Math.max(1, Math.round(Number(cfg?.planPriceInr) || 299));
+  const mDays = Math.max(1, Math.round(Number(cfg?.planDays) || 30));
+  const hPrice = Math.max(1, Math.round(Number(cfg?.halfYearlyPriceInr) || 1699));
+  const hDays = Math.max(1, Math.round(Number(cfg?.halfYearlyDays) || 180));
+  const yPrice = Math.max(1, Math.round(Number(cfg?.yearlyPriceInr) || 2999));
+  const yDays = Math.max(1, Math.round(Number(cfg?.yearlyDays) || 365));
+
+  return [
+    {
+      type: "MONTHLY",
+      title: "Monthly Plan",
+      label: `Monthly — ${mDays} Days`,
+      price: mPrice,
+      days: mDays,
+      tagline: `${mDays} Days • Full POS, Staff & Web Dashboard`,
+      featured: false,
+    },
+    {
+      type: "HALF_YEARLY",
+      title: "Half Yearly Plan",
+      label: `Half Yearly — ${hDays} Days`,
+      price: hPrice,
+      days: hDays,
+      tagline: `${hDays} Days • Priority Support & Full Cloud Sync`,
+      featured: false,
+    },
+    {
+      type: "YEARLY",
+      title: "Yearly Plan • Best Value",
+      label: `Yearly — ${yDays} Days`,
+      price: yPrice,
+      days: yDays,
+      tagline: `${yDays} Days • Maximum Annual Savings`,
+      featured: true,
+    },
+  ];
+}
+
+async function copyTextWithFallback(text) {
+  if (!text) return false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // fallback below
+  }
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+// ============================================================================
+// TAB 11: SUBSCRIPTION (Live UPI QR + Plan Picker + UTR & Screenshot Proof)
 // ============================================================================
 function renderSubscriptionTab() {
   const sub = state.subscription || {};
@@ -2604,9 +2749,61 @@ function renderSubscriptionTab() {
   const isPaid = paidExp > now;
   const statusLabel = isPaid ? "Pro Active" : trialExp > now ? "Free Trial Active" : "Renewal Needed";
 
-  const mPrice = cfg.planPriceInr || 299;
-  const hPrice = cfg.halfYearlyPriceInr || 1699;
-  const yPrice = cfg.yearlyPriceInr || 2999;
+  const plans = getSubscriptionPlanOptions(cfg);
+  const selectedPlan = plans.find((p) => p.type === state.subSelectedPlan) || plans[0];
+
+  const upiId = String(cfg.ownerUpiId || "").trim();
+  const upiName = String(cfg.ownerUpiName || "My Merchant • Sarfu Tech").trim();
+  const qrSrc = base64ToImgSrc(cfg.ownerUpiQrBase64);
+  const instructions = String(
+    cfg.paymentInstructions ||
+      "Scan the QR code or copy the UPI ID above, pay the selected plan amount, then enter your 12-digit UTR number and attach your payment screenshot below."
+  ).trim();
+
+  const pendingReq = state.subscriptionRequests.find(
+    (r) => String(r.status || "").toUpperCase() === "PENDING"
+  );
+
+  const planCardsHtml = plans
+    .map((p) => {
+      const isSelected = p.type === selectedPlan.type;
+      return `
+        <button
+          type="button"
+          class="plan-tier-card ${p.featured ? "featured" : ""} ${isSelected ? "selected" : ""}"
+          data-sub-plan="${p.type}"
+          aria-pressed="${isSelected ? "true" : "false"}"
+        >
+          ${isSelected ? `<span class="plan-selected-badge">✓ Selected</span>` : ""}
+          <div class="kpi-label" ${p.featured ? 'style="color:var(--brand-primary);font-weight:700"' : ""}>${escapeHtml(p.title)}</div>
+          <div class="plan-price">${formatInr(p.price)}</div>
+          <div class="page-sub">${escapeHtml(p.tagline)}</div>
+        </button>
+      `;
+    })
+    .join("");
+
+  const receiptPreviewHtml = state.subReceiptBase64
+    ? `
+      <div class="sub-receipt-thumb">
+        <img src="data:image/jpeg;base64,${state.subReceiptBase64}" alt="Payment receipt screenshot" />
+      </div>
+      <div style="flex:1;min-width:140px">
+        <div style="font-weight:700;font-size:0.84rem">Receipt Attached ✓</div>
+        <div class="page-sub" style="margin-top:2px">${escapeHtml(state.subReceiptFileName || "Compressed screenshot ready")}</div>
+        <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+          <button type="button" id="sub-pick-receipt-btn" class="btn-outline" style="padding:6px 12px;font-size:0.78rem">Change Image</button>
+          <button type="button" id="sub-clear-receipt-btn" class="btn-outline" style="padding:6px 12px;font-size:0.78rem;color:var(--danger-text);border-color:var(--danger-border)">Remove</button>
+        </div>
+      </div>
+    `
+    : `
+      <div style="flex:1;min-width:180px">
+        <div style="font-weight:700;font-size:0.85rem">Upload Payment Screenshot (Recommended)</div>
+        <div class="page-sub" style="margin-top:2px">JPG/PNG auto-compressed for instant Admin verification</div>
+      </div>
+      <button type="button" id="sub-pick-receipt-btn" class="btn-outline" style="padding:8px 14px;font-size:0.8rem">Choose Screenshot</button>
+    `;
 
   const reqRows =
     state.subscriptionRequests.length === 0
@@ -2632,7 +2829,7 @@ function renderSubscriptionTab() {
       <div>
         <div style="font-size:0.75rem;font-weight:800;letter-spacing:0.08em;opacity:0.9">MY MERCHANT PRO</div>
         <h2>${statusLabel}</h2>
-        <p>${activeExp > 0 ? `Valid until ${formatDateShort(activeExp)} (${daysLeft} days remaining)` : "Manage or renew your plan anytime from the My Merchant Android app."}</p>
+        <p>${activeExp > 0 ? `Valid until ${formatDateShort(activeExp)} (${daysLeft} days remaining)` : "Select a plan below, pay via UPI QR / UPI ID, and submit your UTR right here from Chrome."}</p>
       </div>
       <div style="text-align:right">
         <div style="font-size:0.8rem;opacity:0.85">Powered By</div>
@@ -2641,22 +2838,97 @@ function renderSubscriptionTab() {
     </div>
 
     <div class="plan-tiers-grid">
-      <div class="plan-tier-card">
-        <div class="kpi-label">Monthly Plan</div>
-        <div class="plan-price">${formatInr(mPrice)}</div>
-        <div class="page-sub">30 Days • Full POS, Staff &amp; Web Dashboard</div>
-      </div>
-      <div class="plan-tier-card">
-        <div class="kpi-label">Half Yearly Plan</div>
-        <div class="plan-price">${formatInr(hPrice)}</div>
-        <div class="page-sub">180 Days • Priority Support &amp; Full Cloud Sync</div>
-      </div>
-      <div class="plan-tier-card featured">
-        <div class="kpi-label" style="color:var(--brand-primary);font-weight:700">Yearly Plan • Best Value</div>
-        <div class="plan-price">${formatInr(yPrice)}</div>
-        <div class="page-sub">365 Days • Maximum Annual Savings</div>
-      </div>
+      ${planCardsHtml}
     </div>
+
+    <section class="erp-card" style="margin-top:18px">
+      <div class="card-header compact">
+        <div>
+          <h2 class="card-title-upper">PAY VIA UPI &amp; ACTIVATE SUBSCRIPTION</h2>
+          <p class="page-sub" style="margin-top:4px">Pay for your selected plan and submit UTR + screenshot for quick activation</p>
+        </div>
+      </div>
+
+      <div class="sub-checkout-grid">
+        <div class="sub-upi-panel">
+          <div class="sub-payable-pill">
+            Pay ${formatInr(selectedPlan.price)} &bull; ${escapeHtml(selectedPlan.label)}
+          </div>
+
+          <div class="sub-qr-frame">
+            ${
+              qrSrc
+                ? `<img src="${qrSrc}" alt="My Merchant UPI QR Code" />`
+                : `<div class="sub-qr-fallback">
+                    <strong>UPI QR Not Uploaded</strong>
+                    <span>Use the UPI ID below to complete payment</span>
+                  </div>`
+            }
+          </div>
+
+          <div class="sub-payee-name">${escapeHtml(upiName)}</div>
+
+          ${
+            upiId
+              ? `<div class="sub-upi-copy-row">
+                  <span class="sub-upi-id-text">${escapeHtml(upiId)}</span>
+                  <button type="button" id="sub-copy-upi-btn" class="btn-outline" style="padding:6px 12px;font-size:0.78rem;flex-shrink:0">Copy UPI ID</button>
+                </div>`
+              : `<div class="page-sub">UPI ID will appear once configured by Admin.</div>`
+          }
+
+          <div class="sub-instructions-box">${escapeHtml(instructions)}</div>
+        </div>
+
+        <form id="sub-utr-submit-form" class="erp-form sub-proof-form">
+          ${
+            pendingReq
+              ? `<div class="sub-pending-notice">
+                  <strong>Pending Request Under Review:</strong> UTR <span class="mono">${escapeHtml(pendingReq.utrNumber || "")}</span> (${formatInr(pendingReq.amountInr)}) is waiting for Admin approval.
+                </div>`
+              : ""
+          }
+
+          <div class="form-field">
+            <label for="sub-selected-plan-readonly">Selected Plan &amp; Payable Amount</label>
+            <input
+              type="text"
+              id="sub-selected-plan-readonly"
+              readonly
+              value="${escapeHtml(`${selectedPlan.label} — ${formatInr(selectedPlan.price)}`)}"
+            />
+          </div>
+
+          <div class="form-field">
+            <label for="sub-utr-input">UTR / Transaction Reference Number *</label>
+            <input
+              type="text"
+              id="sub-utr-input"
+              class="mono"
+              required
+              minlength="6"
+              maxlength="64"
+              autocomplete="off"
+              placeholder="e.g. 423519874512"
+              value="${escapeHtml(state.subUtrDraft)}"
+            />
+            <small class="page-sub">Enter the 12-digit UTR / UPI Ref ID from GPay, PhonePe, Paytm, or BHIM</small>
+          </div>
+
+          <div class="form-field">
+            <label>Payment Screenshot</label>
+            <input type="file" id="sub-receipt-file-input" accept="image/*" class="hidden" />
+            <div class="sub-receipt-dropzone" id="sub-receipt-dropzone">
+              ${receiptPreviewHtml}
+            </div>
+          </div>
+
+          <button type="submit" id="sub-utr-submit-btn" class="btn-green" style="width:100%" ${state.subSubmitting ? "disabled" : ""}>
+            ${state.subSubmitting ? "Submitting Renewal Request..." : `Submit Renewal Request (${formatInr(selectedPlan.price)})`}
+          </button>
+        </form>
+      </div>
+    </section>
 
     <section class="erp-card" style="margin-top:18px">
       <div class="card-header compact">
@@ -2678,6 +2950,168 @@ function renderSubscriptionTab() {
       </div>
     </section>
   `;
+
+  // Wire up interactive plan selector
+  $("subscription-content-wrap")
+    .querySelectorAll("[data-sub-plan]")
+    .forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nextType = btn.dataset.subPlan;
+        if (nextType && nextType !== state.subSelectedPlan) {
+          state.subSelectedPlan = nextType;
+          renderSubscriptionTab();
+        }
+      });
+    });
+
+  // Wire up Copy UPI ID button
+  const copyUpiBtn = $("sub-copy-upi-btn");
+  if (copyUpiBtn && upiId) {
+    copyUpiBtn.addEventListener("click", async () => {
+      const ok = await copyTextWithFallback(upiId);
+      showToast(ok ? `UPI ID copied: ${upiId}` : "Could not copy UPI ID — please select and copy manually.", !ok);
+    });
+  }
+
+  // Persist UTR draft across re-renders
+  const utrInput = $("sub-utr-input");
+  if (utrInput) {
+    utrInput.addEventListener("input", (e) => {
+      state.subUtrDraft = e.target.value;
+    });
+  }
+
+  // Wire up receipt screenshot picker & compression
+  const fileInput = $("sub-receipt-file-input");
+  const pickBtn = $("sub-pick-receipt-btn");
+  const clearBtn = $("sub-clear-receipt-btn");
+  if (pickBtn && fileInput) {
+    pickBtn.addEventListener("click", () => fileInput.click());
+  }
+  if (clearBtn) {
+    clearBtn.addEventListener("click", () => {
+      state.subReceiptBase64 = "";
+      state.subReceiptFileName = "";
+      renderSubscriptionTab();
+    });
+  }
+  if (fileInput) {
+    fileInput.addEventListener("change", async () => {
+      const file = fileInput.files?.[0];
+      if (!file) return;
+      if (!file.type || !file.type.startsWith("image/")) {
+        showToast("Please select a valid image file (JPG, PNG, or WebP).", true);
+        return;
+      }
+      try {
+        let compressed = await compressImageFileToBase64(file, 900, 0.72);
+        if (compressed.length > 420000) {
+          compressed = await compressImageFileToBase64(file, 640, 0.62);
+        }
+        if (compressed.length > 440000) {
+          showToast("Screenshot is still too large. Please upload a smaller image.", true);
+          return;
+        }
+        state.subReceiptBase64 = compressed;
+        state.subReceiptFileName = file.name || "receipt.jpg";
+        showToast("Payment screenshot attached!");
+        renderSubscriptionTab();
+      } catch (err) {
+        console.error("Receipt compression failed:", err);
+        showToast("Could not process image. Please try another screenshot.", true);
+      }
+    });
+  }
+
+  // Wire up UTR Renewal Request submission
+  const subForm = $("sub-utr-submit-form");
+  if (subForm) {
+    subForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (state.subSubmitting || !state.activeShop || !state.user) return;
+
+      const cleanUtr = String($("sub-utr-input")?.value || "").trim();
+      if (cleanUtr.length < 6 || cleanUtr.length > 64) {
+        showToast("Please enter a valid UTR / Transaction Reference (6 to 64 characters).", true);
+        return;
+      }
+
+      const duplicatePending = state.subscriptionRequests.find(
+        (r) =>
+          String(r.status || "").toUpperCase() === "PENDING" &&
+          String(r.utrNumber || "").trim().toLowerCase() === cleanUtr.toLowerCase()
+      );
+      if (duplicatePending) {
+        showToast("This UTR number is already submitted and pending Admin review.", true);
+        return;
+      }
+
+      state.subSubmitting = true;
+      const submitBtn = $("sub-utr-submit-btn");
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Submitting Renewal Request...";
+      }
+
+      try {
+        const shop = state.activeShop;
+        const shopId = shop.shopId || shop.id;
+        const shopName = String(shop.shopName || "My Shop").trim().slice(0, 100);
+        const ownerName = String(shop.ownerName || state.user.displayName || "Owner").trim().slice(0, 80);
+        const rawMobile = String(shop.mobileNumber || "").trim();
+        const ownerMobile = rawMobile.length >= 8 ? rawMobile.slice(0, 20) : "0000000000";
+
+        const reqId = `req_${shopId.slice(0, 14)}_${Date.now()}_${randomAlphaNum(5).toLowerCase()}`;
+        const hasReceipt = Boolean(state.subReceiptBase64);
+
+        const reqPayload = {
+          shopId,
+          shopName,
+          ownerUid: state.user.uid,
+          ownerName,
+          ownerMobile,
+          amountInr: Math.max(1, Math.round(selectedPlan.price)),
+          planType: selectedPlan.type,
+          planDays: Math.max(1, Math.round(selectedPlan.days)),
+          planLabel: selectedPlan.label.slice(0, 80),
+          utrNumber: cleanUtr,
+          status: "PENDING",
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        };
+        if (hasReceipt) {
+          reqPayload.receiptBase64 = state.subReceiptBase64;
+        }
+
+        await setDoc(doc(db, "subscriptionRequests", reqId), reqPayload);
+
+        // Reset form draft state
+        state.subUtrDraft = "";
+        state.subReceiptBase64 = "";
+        state.subReceiptFileName = "";
+        showToast("Renewal request submitted! Admin will verify & activate your plan shortly.");
+
+        // Fire non-blocking live webhook alert (Gmail / Universal Alerts 24/7)
+        dispatchShopWebAlert("NEW_UTR_SUBMITTED", {
+          shopName,
+          ownerName,
+          mobileNumber: ownerMobile,
+          amountInr: reqPayload.amountInr,
+          planDays: reqPayload.planDays,
+          planLabel: reqPayload.planLabel,
+          utrNumber: cleanUtr,
+          hasReceipt,
+          shopId,
+        });
+      } catch (err) {
+        console.error("Subscription UTR submit failed:", err);
+        showToast(err?.message || "Could not submit renewal request. Please try again.", true);
+      } finally {
+        state.subSubmitting = false;
+        renderSubscriptionTab();
+      }
+    });
+  }
 }
 
 // ============================================================================
