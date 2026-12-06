@@ -229,27 +229,20 @@ const els = {
   relSaveBtn: $("rel-save-btn"),
   adminReleasesList: $("admin-releases-list"),
 
-  // Shared Telegram Bot 24/7 Drawer
+  // Universal Live Alerts 24/7 Drawer
   heroTelegramChip: $("hero-telegram-chip"),
   heroTgDot: $("hero-tg-dot"),
   heroTgLabel: $("hero-tg-label"),
   tgTriggerStatusPill: $("tg-trigger-status-pill"),
-  tgDrawerTabs: $("tg-drawer-tabs"),
   telegramForm: $("telegram-form"),
   tgStatusPill: $("tg-status-pill"),
   tgWebhookUrl: $("tg-webhook-url"),
   tgAdminUrl: $("tg-admin-url"),
+  tgUseCurrentUrlBtn: $("tg-use-current-url-btn"),
   tgNotifyNewAccount: $("tg-notify-new-account"),
   tgNotifyUtrSubmit: $("tg-notify-utr-submit"),
   tgTestBtn: $("tg-test-btn"),
   saveTelegramBtn: $("save-telegram-btn"),
-  tgGenToken: $("tg-gen-token"),
-  tgToggleTokenBtn: $("tg-toggle-token-btn"),
-  tgGenChatId: $("tg-gen-chat-id"),
-  tgCopyScriptBtn: $("tg-copy-script-btn"),
-  tgPreviewScriptBtn: $("tg-preview-script-btn"),
-  tgScriptPreviewWrap: $("tg-script-preview-wrap"),
-  tgScriptPreview: $("tg-script-preview"),
 
   // Modals
   receiptModal: $("receipt-modal"),
@@ -630,40 +623,17 @@ function closeModal(id) {
   }
 }
 
-function switchTelegramDrawerTab(subTab = "settings") {
-  if (!els.tgDrawerTabs) return;
-  els.tgDrawerTabs.querySelectorAll("[data-tg-tab]").forEach((btn) => {
-    const active = btn.dataset.tgTab === subTab;
-    btn.classList.toggle("active", active);
-    btn.setAttribute("aria-selected", active ? "true" : "false");
-  });
-  document.querySelectorAll("[data-tg-pane]").forEach((pane) => {
-    pane.classList.toggle("active", pane.dataset.tgPane === subTab);
-  });
-}
-
-function openTelegramDrawer(subTab = "settings") {
-  switchTelegramDrawerTab(subTab);
+function openAlertsDrawer() {
   openModal("telegram-modal");
 }
 
 document.querySelectorAll("[data-open-telegram]").forEach((btn) => {
-  btn.addEventListener("click", () => openTelegramDrawer("settings"));
+  btn.addEventListener("click", () => openAlertsDrawer());
 });
 
 [els.hubTelegramChip, els.heroTelegramChip].forEach((chip) => {
   if (!chip) return;
-  chip.addEventListener("click", () => {
-    const connected = Boolean(
-      state.appConfig.telegramWebhookUrl &&
-        state.appConfig.telegramWebhookUrl.trim().startsWith("https://")
-    );
-    openTelegramDrawer(connected ? "settings" : "script");
-  });
-});
-
-els.tgDrawerTabs.querySelectorAll("[data-tg-tab]").forEach((btn) => {
-  btn.addEventListener("click", () => switchTelegramDrawerTab(btn.dataset.tgTab));
+  chip.addEventListener("click", () => openAlertsDrawer());
 });
 
 document.querySelectorAll("[data-close-modal]").forEach((btn) => {
@@ -1221,12 +1191,12 @@ function renderOverview() {
     <div class="config-row"><span>Default Free Trial</span><strong>${trialDays === 0 ? "Disabled (0 days)" : `${trialDays} day${trialDays === 1 ? "" : "s"}`}</strong></div>
     <div class="config-row"><span>Owner Web Dashboard URL</span><strong class="mono">${cfg.webDashboardBaseUrl ? escapeHtml(cfg.webDashboardBaseUrl) : "Not configured yet"}</strong></div>
     <div class="config-row"><span>Maintenance Mode</span><strong>${cfg.maintenanceMode ? '<span class="pill pill-danger">ON</span>' : '<span class="pill pill-success">OFF</span>'}</strong></div>
-    <div class="config-row config-row-clickable" data-open-tg-row="true" role="button" tabindex="0"><span>Shared Telegram 24/7</span><strong>${tgConnected ? '<span class="pill pill-success">Connected 24/7 ✓</span>' : '<span class="pill pill-warning">Not Configured</span>'}</strong></div>
+    <div class="config-row config-row-clickable" data-open-tg-row="true" role="button" tabindex="0"><span>Live Alerts 24/7</span><strong>${tgConnected ? '<span class="pill pill-success">Connected 24/7 ✓</span>' : '<span class="pill pill-warning">Not Configured</span>'}</strong></div>
     <div class="config-row"><span>App Version Policy</span><strong class="mono">Latest v${escapeHtml(cfg.latestAppVersionName || "1.0")} (#${Number(cfg.latestAppVersionCode || 1)}) &middot; Min #${Number(cfg.minSupportedVersionCode || 1)}</strong></div>
   `;
   const tgRow = els.overviewConfigSummary.querySelector("[data-open-tg-row]");
   if (tgRow) {
-    tgRow.addEventListener("click", () => openTelegramDrawer("settings"));
+    tgRow.addEventListener("click", () => openAlertsDrawer());
   }
 }
 
@@ -1607,7 +1577,7 @@ function populateConfigForms() {
   els.sysUpdateUrl.value = cfg.updateUrl || "";
   els.sysUpdateNotes.value = cfg.updateNotes || "";
 
-  // Shared Telegram Bot 24/7 Alerts fields
+  // Universal Live Alerts 24/7 fields
   els.tgWebhookUrl.value = cfg.telegramWebhookUrl || "";
   const detectedAdminUrl =
     window.location.origin && window.location.origin.startsWith("https://")
@@ -1619,7 +1589,6 @@ function populateConfigForms() {
 
   syncFormIndicators();
   updateBillingPreview();
-  refreshTelegramScriptPreview();
 }
 
 function syncFormIndicators() {
@@ -1641,9 +1610,9 @@ function syncFormIndicators() {
 
   const dotCls = tgLive ? "status-dot-emerald" : "status-dot-amber";
   els.heroTgDot.className = dotCls;
-  els.heroTgLabel.textContent = tgLive ? "Telegram 24/7" : "Setup Telegram";
+  els.heroTgLabel.textContent = tgLive ? "Alerts 24/7" : "Setup Alerts";
   els.hubTgDot.className = dotCls;
-  els.hubTgLabel.textContent = tgLive ? "Global Telegram 24/7" : "Setup Telegram";
+  els.hubTgLabel.textContent = tgLive ? "Alerts 24/7" : "Setup Alerts";
   els.navTgDot.className = dotCls;
 }
 
@@ -2786,208 +2755,25 @@ function renderAdminReleases() {
 syncReleaseVastraToggleVisibility();
 
 // ============================================================================
-// Shared Global Telegram Bot 24/7 Engine (All Projects)
+// Universal Live Alerts 24/7 Engine (Gmail Apps Script / Any HTTPS Webhook)
 // ============================================================================
 
-function jsStringLiteral(val) {
-  return JSON.stringify(String(val ?? ""));
-}
-
-function buildAppsScriptCode() {
-  const token = els.tgGenToken.value.trim() || "PASTE_YOUR_BOT_TOKEN_HERE";
-  const chatId = els.tgGenChatId.value.trim() || "PASTE_YOUR_CHAT_ID_HERE";
-  const fallbackAdminUrl =
-    els.tgAdminUrl.value.trim() ||
-    (window.location.origin.startsWith("https://")
-      ? `${window.location.origin}${window.location.pathname}`
-      : "");
-
-  return `// =====================================================================
-// Sarfu Tech Admin — 24/7 Telegram Relay (Google Apps Script)
-// Powers My Merchant + future Sarfu Tech Apps from one webhook.
-// Keep this script private in your Google account. Never share BOT_TOKEN.
-// =====================================================================
-
-var BOT_TOKEN = ${jsStringLiteral(token)};
-var CHAT_ID = ${jsStringLiteral(chatId)};
-var DEFAULT_ADMIN_PANEL_URL = ${jsStringLiteral(fallbackAdminUrl)};
-
-function doGet() {
-  return ContentService
-    .createTextOutput("Sarfu Tech Admin 24/7 Telegram Webhook is active.")
-    .setMimeType(ContentService.MimeType.TEXT);
-}
-
-function doPost(e) {
-  try {
-    var raw = (e && e.postData && e.postData.contents) ? e.postData.contents : "{}";
-    var data = JSON.parse(raw);
-    var adminUrl = (data.adminPanelUrl && data.adminPanelUrl.indexOf("https://") === 0)
-      ? data.adminPanelUrl
-      : DEFAULT_ADMIN_PANEL_URL;
-
-    var text = formatMyMerchantMessage_(data);
-    sendTelegram_(text, adminUrl);
-
-    return ContentService
-      .createTextOutput(JSON.stringify({ ok: true }))
-      .setMimeType(ContentService.MimeType.JSON);
-  } catch (err) {
-    return ContentService
-      .createTextOutput(JSON.stringify({ ok: false, error: String(err) }))
-      .setMimeType(ContentService.MimeType.JSON);
-  }
-}
-
-function esc_(v) {
-  return String(v == null ? "" : v)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
-}
-
-function formatMyMerchantMessage_(d) {
-  var ev = String(d.event || "");
-  var project = esc_(d.projectName || "My Merchant");
-  var time = esc_(d.timestampIst || Utilities.formatDate(new Date(), "Asia/Kolkata", "dd MMM yyyy, hh:mm a") + " IST");
-
-  if (ev === "NEW_UTR_SUBMITTED" || ev === "NEW_PAYMENT_SUBMITTED") {
-    return [
-      "💳 <b>NEW PAYMENT / UTR SUBMITTED</b>",
-      "📦 <b>Project:</b> " + project,
-      "",
-      "🏪 <b>Shop / User:</b> " + esc_(d.shopName || d.userName || "—"),
-      "👤 <b>Owner:</b> " + esc_(d.ownerName || "—"),
-      "📱 <b>Mobile:</b> <code>" + esc_(d.mobileNumber || "—") + "</code>",
-      "💰 <b>Plan &amp; Amount:</b> ₹" + esc_(d.amountInr || 299) + " (" + esc_(d.planLabel || "Monthly — 30 Days") + ")",
-      "🧾 <b>UTR:</b> <code>" + esc_(d.utrNumber || "—") + "</code>",
-      "📎 <b>Receipt:</b> " + (d.hasReceipt ? "Attached ✅" : "UTR Text Only"),
-      "🕒 <b>Time:</b> " + time,
-      "",
-      "Tap below to verify &amp; approve in Sarfu Tech Admin."
-    ].join("\\n");
-  }
-
-  if (ev === "NEW_SHOP_REGISTERED") {
-    var lines = [
-      "🏪 <b>NEW SHOP REGISTERED</b>",
-      "📦 <b>Project:</b> " + project,
-      "",
-      "🏷️ <b>Shop:</b> " + esc_(d.shopName || "—"),
-      "👤 <b>Owner:</b> " + esc_(d.ownerName || "—"),
-      "📱 <b>Mobile:</b> <code>" + esc_(d.mobileNumber || "—") + "</code>"
-    ];
-    if (d.email) lines.push("📧 <b>Email:</b> " + esc_(d.email));
-    if (d.shopType) lines.push("🧵 <b>Type:</b> " + esc_(d.shopType));
-    if (d.address) lines.push("📍 <b>Address:</b> " + esc_(d.address));
-    lines.push("🔐 <b>Account:</b> " + esc_(d.accountType || project));
-    var trialVal = Number(d.trialDays != null ? d.trialDays : 7);
-    lines.push("🎁 <b>Trial:</b> " + (trialVal > 0 ? (trialVal + "-Day Free Trial Started") : "No Free Trial"));
-    lines.push("🕒 <b>Time:</b> " + time);
-    return lines.join("\\n");
-  }
-
-  if (ev === "NEW_ACCOUNT_CREATED" || ev === "USER_SIGN_IN") {
-    var accLines = [
-      "👤 <b>NEW ACCOUNT / SIGN-IN</b>",
-      "📦 <b>Project:</b> " + project,
-      "",
-      "🧑 <b>User:</b> " + esc_(d.ownerName || d.userName || "—"),
-      "📱 <b>Mobile:</b> <code>" + esc_(d.mobileNumber || "—") + "</code>"
-    ];
-    if (d.email) accLines.push("📧 <b>Email:</b> " + esc_(d.email));
-    accLines.push("🔐 <b>Mode:</b> " + esc_(d.accountType || project));
-    accLines.push("🕒 <b>Time:</b> " + time);
-    return accLines.join("\\n");
-  }
-
-  if (ev === "NEW_RELEASE_PUBLISHED") {
-    return [
-      "🚀 <b>NEW APK RELEASE LIVE</b>",
-      "📦 <b>Project:</b> " + project,
-      "🏷️ <b>Version:</b> v" + esc_(d.versionName || "1.0") + " (#" + esc_(d.versionCode || 1) + ")",
-      "📁 <b>Category:</b> " + esc_(d.category || "Android App"),
-      "🕒 <b>Time:</b> " + time
-    ].join("\\n");
-  }
-
-  return [
-    "✅ <b>Sarfu Tech Admin Telegram Bot Connected!</b>",
-    "📦 <b>Project:</b> " + project,
-    "",
-    "Your 24/7 webhook relay is working for My Merchant and future Sarfu Tech Apps.",
-    "🕒 <b>Time:</b> " + time
-  ].join("\\n");
-}
-
-function sendTelegram_(htmlText, adminUrl) {
-  var payload = {
-    chat_id: CHAT_ID,
-    text: htmlText,
-    parse_mode: "HTML",
-    disable_web_page_preview: true
-  };
-  if (adminUrl && adminUrl.indexOf("https://") === 0) {
-    payload.reply_markup = {
-      inline_keyboard: [[
-        { text: "🔗 Open Sarfu Tech Admin", url: adminUrl }
-      ]]
-    };
-  }
-  UrlFetchApp.fetch("https://api.telegram.org/bot" + BOT_TOKEN + "/sendMessage", {
-    method: "post",
-    contentType: "application/json",
-    payload: JSON.stringify(payload),
-    muteHttpExceptions: true
+if (els.tgUseCurrentUrlBtn) {
+  els.tgUseCurrentUrlBtn.addEventListener("click", () => {
+    const liveUrl =
+      window.location.origin && window.location.origin.startsWith("https://")
+        ? `${window.location.origin}${window.location.pathname}`
+        : window.location.href.split("?")[0];
+    els.tgAdminUrl.value = liveUrl;
+    showToast("Current Admin Panel URL filled! Click Save & Sync to update.");
   });
 }
-`;
-}
-
-function refreshTelegramScriptPreview() {
-  els.tgScriptPreview.textContent = buildAppsScriptCode();
-}
-
-[els.tgGenToken, els.tgGenChatId, els.tgAdminUrl].forEach((input) => {
-  input.addEventListener("input", refreshTelegramScriptPreview);
-});
-
-els.tgToggleTokenBtn.addEventListener("click", () => {
-  const isHidden = els.tgGenToken.type === "password";
-  els.tgGenToken.type = isHidden ? "text" : "password";
-  els.tgToggleTokenBtn.textContent = isHidden ? "Hide" : "Show";
-});
-
-els.tgPreviewScriptBtn.addEventListener("click", () => {
-  refreshTelegramScriptPreview();
-  const hidden = els.tgScriptPreviewWrap.classList.toggle("hidden");
-  els.tgPreviewScriptBtn.textContent = hidden ? "View Script" : "Hide Script";
-});
-
-els.tgCopyScriptBtn.addEventListener("click", async () => {
-  const token = els.tgGenToken.value.trim();
-  const chatId = els.tgGenChatId.value.trim();
-  if (!token || !chatId) {
-    showToast("Enter your Bot Token and Chat ID first so they are pre-filled in Code.gs.", "error");
-    return;
-  }
-  const code = buildAppsScriptCode();
-  els.tgScriptPreview.textContent = code;
-  try {
-    await navigator.clipboard.writeText(code);
-    showToast("Multi-Project Code.gs copied! Update script.google.com & redeploy.");
-  } catch {
-    els.tgScriptPreviewWrap.classList.remove("hidden");
-    els.tgPreviewScriptBtn.textContent = "Hide Script";
-    showToast("Clipboard blocked — copy the script from the preview box below.", "error");
-  }
-});
 
 els.tgTestBtn.addEventListener("click", async () => {
   const webhookUrl = els.tgWebhookUrl.value.trim();
   const adminUrl = els.tgAdminUrl.value.trim();
   if (!webhookUrl || !webhookUrl.startsWith("https://")) {
-    return showToast("Paste your Google Apps Script https://.../exec URL first.", "error");
+    return showToast("Paste your HTTPS webhook URL (e.g. Google Apps Script /exec) first.", "error");
   }
 
   els.tgTestBtn.disabled = true;
@@ -3000,12 +2786,12 @@ els.tgTestBtn.addEventListener("click", async () => {
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify({
         event: "TEST_NOTIFICATION",
-        projectName: "Sarfu Tech Admin",
+        projectName: "My Merchant",
         adminPanelUrl: adminUrl,
         timestampIst: formatDateTime(Date.now()) + " IST",
       }),
     });
-    showToast("Test alert dispatched! Check your Telegram Bot chat now.");
+    showToast("Test alert dispatched! Check your Gmail / alert destination now.");
   } catch (err) {
     showToast(`Could not reach webhook: ${err.message}`, "error");
   } finally {
@@ -3022,10 +2808,10 @@ els.telegramForm.addEventListener("submit", async (e) => {
   const notifyUtrSubmit = els.tgNotifyUtrSubmit.checked;
 
   if (webhookUrl && !webhookUrl.startsWith("https://")) {
-    return showToast("Webhook URL must start with https://", "error");
+    return showToast("Alert Webhook URL must start with https://", "error");
   }
   if (adminUrl && !adminUrl.startsWith("https://")) {
-    return showToast("Sarfu Tech Admin URL must start with https://", "error");
+    return showToast("Admin Panel Live URL must start with https://", "error");
   }
 
   els.saveTelegramBtn.disabled = true;
@@ -3040,11 +2826,11 @@ els.telegramForm.addEventListener("submit", async (e) => {
     await setDoc(doc(db, "appConfig", APP_CONFIG_DOC_ID), payload);
     showToast(
       webhookUrl
-        ? "Telegram 24/7 webhook synced live for My Merchant!"
-        : "Telegram webhook cleared & synced."
+        ? "Live Alerts 24/7 webhook synced across Android, Shop Web & Admin!"
+        : "Alert webhook cleared & synced."
     );
   } catch (err) {
-    showToast(`Failed to save Telegram settings: ${formatFirestoreError(err)}`, "error");
+    showToast(`Failed to save Alert settings: ${formatFirestoreError(err)}`, "error");
   } finally {
     els.saveTelegramBtn.disabled = false;
     els.saveTelegramBtn.textContent = "Save & Sync";

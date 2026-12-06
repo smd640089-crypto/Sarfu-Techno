@@ -321,14 +321,14 @@ code, .mono {
 .sarfu-sidebar-brand {
   width: 100%;
   background: #FFFFFF;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 8px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 16px;
+  padding: 10px 12px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
-  box-shadow: var(--shadow-sm);
+  gap: 4px;
+  box-shadow: 0 8px 20px rgba(20, 10, 56, 0.18);
 }
 .sarfu-sidebar-brand img {
   height: 32px;
@@ -337,10 +337,10 @@ code, .mono {
   display: block;
 }
 .sarfu-sidebar-sub {
-  font-size: 0.68rem;
-  font-weight: 700;
+  font-size: 0.66rem;
+  font-weight: 800;
   color: #6428D9;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 .sarfu-modal-logo {
@@ -469,31 +469,39 @@ code, .mono {
 .copy-row code { flex: 1; font-size: 0.8rem; overflow-x: auto; color: var(--text); }
 .mini-steps { margin: 8px 0 0 18px; padding: 0; display: flex; flex-direction: column; gap: 5px; }
 
-/* App Shell */
+/* App Shell — Cashly Deep Violet Sidebar (Matches Shop Web) */
 .app-shell {
   display: flex;
   min-height: 100vh;
 }
 .sidebar {
-  width: 266px;
+  width: 248px;
   flex-shrink: 0;
-  background: var(--surface);
-  border-right: 1px solid var(--border);
+  background: linear-gradient(180deg, #7F3FF7 0%, #6428D9 46%, #4C1D95 100%);
+  color: #FFFFFF;
+  border-right: none;
   display: flex;
   flex-direction: column;
   position: sticky;
   top: 0;
   height: 100vh;
+  z-index: 40;
+  box-shadow: 6px 0 28px rgba(76, 29, 149, 0.18);
+}
+[data-theme="dark"] .sidebar {
+  background: linear-gradient(180deg, #271554 0%, #1B0F3B 50%, #130A2B 100%);
+  border-right: 1px solid rgba(167, 123, 255, 0.22);
+  box-shadow: 6px 0 32px rgba(0, 0, 0, 0.48);
 }
 .sidebar-header {
-  padding: 20px 18px 14px;
-  border-bottom: 1px solid var(--border);
+  padding: 18px 16px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
 }
 .sidebar-nav {
-  padding: 14px 12px;
+  padding: 12px 12px 16px;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
   flex: 1;
 }
 .nav-item {
@@ -506,20 +514,37 @@ code, .mono {
   border: 1px solid transparent;
   border-radius: 12px;
   background: transparent;
-  color: var(--text-muted);
+  color: rgba(255, 255, 255, 0.86);
   font-family: inherit;
-  font-size: 0.9rem;
-  font-weight: 600;
+  font-size: 0.89rem;
+  font-weight: 500;
   cursor: pointer;
   text-align: left;
-  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease, transform 0.14s var(--ease-spring);
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease, transform 0.14s var(--ease-spring), box-shadow 0.16s ease;
 }
-.nav-item:hover { background: var(--surface-alt); color: var(--text); }
+.nav-item:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #FFFFFF;
+}
 .nav-item:active { transform: scale(0.98); }
 .nav-item.active {
-  background: var(--primary-soft);
-  border-color: var(--primary-border);
-  color: var(--primary);
+  background: #F1E9FF;
+  border-color: rgba(255, 255, 255, 0.65);
+  color: #4C1D95;
+  font-weight: 700;
+  box-shadow: 0 4px 14px rgba(20, 10, 56, 0.16);
+}
+.nav-item.active .nav-icon {
+  color: #7F3FF7;
+}
+[data-theme="dark"] .nav-item.active {
+  background: rgba(167, 123, 255, 0.22);
+  border-color: rgba(167, 123, 255, 0.42);
+  color: #FFFFFF;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.30);
+}
+[data-theme="dark"] .nav-item.active .nav-icon {
+  color: #C4A5FF;
 }
 .nav-icon {
   width: 20px;
@@ -528,31 +553,41 @@ code, .mono {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  opacity: 0.92;
 }
 .nav-icon svg {
-  width: 19px;
-  height: 19px;
+  width: 18px;
+  height: 18px;
   transition: transform 0.2s var(--ease-spring);
 }
 .nav-item.active .nav-icon svg {
-  transform: scale(1.08);
+  transform: scale(1.06);
 }
 .nav-label { flex: 1; }
 .nav-badge {
-  background: var(--rose);
+  background: #EF4444;
   color: #fff;
-  font-size: 0.72rem;
-  font-weight: 700;
+  font-size: 0.71rem;
+  font-weight: 800;
   padding: 2px 7px;
   border-radius: 999px;
+  box-shadow: 0 2px 6px rgba(239, 68, 68, 0.38);
 }
 .nav-count {
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   font-weight: 700;
-  color: var(--text-muted);
-  background: var(--surface-alt);
+  color: #FFFFFF;
+  background: rgba(255, 255, 255, 0.18);
   padding: 2px 8px;
   border-radius: 999px;
+}
+.nav-item.active .nav-count {
+  background: rgba(127, 63, 247, 0.15);
+  color: #4C1D95;
+}
+[data-theme="dark"] .nav-item.active .nav-count {
+  background: rgba(167, 123, 255, 0.26);
+  color: #F4F1FF;
 }
 .status-dot-danger {
   width: 9px;
@@ -566,7 +601,7 @@ code, .mono {
   height: 8px;
   border-radius: 50%;
   background: #34D399;
-  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.28);
+  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.32);
   display: inline-block;
 }
 .status-dot-amber {
@@ -574,13 +609,13 @@ code, .mono {
   height: 8px;
   border-radius: 50%;
   background: #FBBF24;
-  box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.28);
+  box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.32);
   display: inline-block;
 }
 
 .sidebar-footer {
-  padding: 14px;
-  border-top: 1px solid var(--border);
+  padding: 14px 12px 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -589,12 +624,12 @@ code, .mono {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  font-size: 0.76rem;
-  font-weight: 600;
-  color: var(--emerald);
-  background: var(--emerald-soft);
-  border: 1px solid var(--emerald-border);
-  padding: 6px 10px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #ECFDF5;
+  background: rgba(16, 185, 129, 0.22);
+  border: 1px solid rgba(52, 211, 153, 0.38);
+  padding: 5px 10px;
   border-radius: 999px;
   width: fit-content;
 }
@@ -602,7 +637,7 @@ code, .mono {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--emerald);
+  background: #34D399;
   display: inline-block;
   animation: pulse 1.9s infinite;
 }
@@ -615,24 +650,26 @@ code, .mono {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px;
-  border-radius: 12px;
-  background: var(--surface-alt);
+  padding: 9px 10px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.16);
 }
 .admin-avatar {
   width: 34px;
   height: 34px;
   border-radius: 10px;
-  background: var(--primary);
-  color: #fff;
-  font-weight: 700;
+  background: #FFFFFF;
+  color: #6428D9;
+  font-weight: 800;
   display: grid;
   place-items: center;
   flex-shrink: 0;
+  box-shadow: 0 3px 8px rgba(20, 10, 56, 0.18);
 }
 .admin-info { min-width: 0; }
-.admin-name { font-size: 0.82rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.admin-email { font-size: 0.72rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.admin-name { font-size: 0.82rem; font-weight: 700; color: #FFFFFF; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.admin-email { font-size: 0.71rem; color: rgba(255, 255, 255, 0.74); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Workspace & Topbar */
 .workspace {
@@ -645,8 +682,8 @@ code, .mono {
   position: sticky;
   top: 0;
   z-index: 20;
-  min-height: 62px;
-  padding: 10px 24px;
+  min-height: 70px;
+  padding: 12px 26px;
   background: var(--glass-bg);
   backdrop-filter: blur(16px) saturate(160%);
   -webkit-backdrop-filter: blur(16px) saturate(160%);
@@ -1035,9 +1072,9 @@ code, .mono {
   width: 44px;
   height: 44px;
   border-radius: 13px;
-  background: var(--telegram-soft);
-  border: 1px solid var(--telegram-border);
-  color: var(--telegram);
+  background: var(--primary-soft);
+  border: 1px solid var(--primary-border);
+  color: var(--primary);
   display: grid;
   place-items: center;
   flex-shrink: 0;
@@ -2114,11 +2151,11 @@ code, .mono {
   overflow-y: auto;
 }
 .nav-section-label {
-  font-size: 0.68rem;
+  font-size: 0.67rem;
   font-weight: 800;
   letter-spacing: 0.09em;
-  color: var(--text-subtle);
-  padding: 12px 12px 4px;
+  color: rgba(255, 255, 255, 0.60);
+  padding: 14px 12px 5px;
 }
 .nav-section-label:first-child {
   padding-top: 2px;
@@ -2126,9 +2163,9 @@ code, .mono {
 .nav-slot-tag {
   font-size: 0.67rem;
   font-weight: 700;
-  color: var(--text-subtle);
-  background: var(--surface-alt);
-  border: 1px solid var(--border);
+  color: rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.22);
   padding: 2px 7px;
   border-radius: 999px;
 }
