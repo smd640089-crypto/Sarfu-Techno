@@ -138,9 +138,14 @@ const state = {
   posCustomerId: "",
   posDiscountInr: 0,
   posPaymentMethod: "CASH",
+  posCashReceived: "",
   posSoundEnabled: true,
   posCameraActive: false,
   posSubmitting: false,
+  posWizardOpen: false,
+  posStep: 1,
+  posLastScannedInfo: null,
+  posCompletedReceipt: null,
   lastPosScanCode: "",
   lastPosScanAt: 0,
   unsubs: [],
@@ -496,6 +501,7 @@ async function handleOwnerSignIn(intent = "login") {
 }
 
 async function handleSignOut() {
+  closePosWizard();
   await stopPosCameraScanner();
   await stopCameraBarcodeScanner();
   clearSubscriptions();
@@ -509,6 +515,10 @@ async function handleSignOut() {
   state.posCart = [];
   state.posCustomerId = "";
   state.posDiscountInr = 0;
+  state.posCashReceived = "";
+  state.posLastScannedInfo = null;
+  state.posCompletedReceipt = null;
+  state.posStep = 1;
   state.barcodeQueue.clear();
   await signOut(auth);
   showScreen("auth");
@@ -1296,6 +1306,7 @@ function evaluateLiveAccessGate() {
     state.lockMode = nextLock;
     if (changed) {
       state.lockShowRenewal = false;
+      closePosWizard();
       stopPosCameraScanner();
       stopCameraBarcodeScanner();
     }
@@ -1574,6 +1585,9 @@ function renderActiveView() {
     case "settings": renderSettingsTab(); break;
     case "subscription": renderSubscriptionTab(); break;
     case "staff-profile": renderStaffProfileTab(); break;
+  }
+  if (state.posWizardOpen) {
+    renderPosWizard();
   }
   if (state.searchQuery) {
     renderGlobalSearchDropdown();
@@ -3833,9 +3847,11 @@ async function stopPosCameraScanner() {
   }
   $("pos-camera-card")?.classList.add("hidden");
   const toggleBtn = $("pos-camera-toggle-btn");
-  if (toggleBtn) toggleBtn.textContent = "Start Camera Scan";
+  const toggleLbl = $("pos-camera-toggle-label");
+  if (toggleBtn) toggleBtn.classList.remove("active");
+  if (toggleLbl) toggleLbl.textContent = "Start Camera Barcode Scan";
   const statusEl = $("pos-camera-status");
-  if (statusEl) statusEl.textContent = "Point camera at product barcode to add directly to cart.";
+  if (statusEl) statusEl.textContent = "Point camera at product barcode to add automatically.";
 }
 
 async function startPosCameraScanner() {
@@ -3843,6 +3859,7 @@ async function startPosCameraScanner() {
   const card = $("pos-camera-card");
   const videoEl = $("pos-camera-video");
   const toggleBtn = $("pos-camera-toggle-btn");
+  const toggleLbl = $("pos-camera-toggle-label");
   const statusEl = $("pos-camera-status");
   if (!card || !videoEl) return;
 
@@ -3853,7 +3870,8 @@ async function startPosCameraScanner() {
 
   await stopCameraBarcodeScanner();
   card.classList.remove("hidden");
-  if (toggleBtn) toggleBtn.textContent = "Stop Camera Scan";
+  if (toggleBtn) toggleBtn.classList.add("active");
+  if (toggleLbl) toggleLbl.textContent = "Stop Camera Scanner";
   if (statusEl) statusEl.textContent = "Starting camera...";
   state.posCameraActive = true;
 
@@ -3912,8 +3930,11 @@ function addVariantToPosCart(variant, qtyDelta = 1) {
 
   if (nextQty <= 0) {
     state.posCart = state.posCart.filter((c) => c.variantId !== variant.id);
-    renderPosCart();
-    renderPosCatalog();
+    if (state.posCart.length === 0 && state.posStep > 1 && state.posStep < 5) {
+      state.posStep = 1;
+    }
+    renderPosWizard();
+    renderPosTab();
     renderAllBadges();
     return true;
   }
@@ -3936,9 +3957,15 @@ function addVariantToPosCart(variant, qtyDelta = 1) {
   } else {
     state.posCart.push({ variantId: variant.id, qty: nextQty });
   }
+  const subParts = [variant.size, variant.colour].filter(Boolean).join(" / ");
+  state.posLastScannedInfo = {
+    label: subParts ? `${variant.productName || "Item"} (${subParts})` : variant.productName || "Item",
+    price: Number(variant.sellingPrice) || 0,
+    qtyInCart: nextQty,
+  };
   playPosBeep(false);
-  renderPosCart();
-  renderPosCatalog();
+  renderPosWizard();
+  renderPosTab();
   renderAllBadges();
   return true;
 }
@@ -4115,22 +4142,260 @@ function computePosCartSummary() {
   };
 }
 
-function renderPosTab() {
-  const soundBtn = $("pos-sound-toggle-btn");
-  if (soundBtn) soundBtn.textContent = state.posSoundEnabled ? "Sound: ON" : "Sound: OFF";
+function openPosWizard({ step = null, autoStartCamera = false } = {}) {
+  if (state.lockMode || !state.activeShop) return;
+  ensureLazyListener("customers");
 
+  if (state.posCompletedReceipt && state.posCart.length === 0 && step === null) {
+    state.posCompletedReceipt = null;
+    state.posStep = 1;
+  } else if (step !== null) {
+    if (step >= 2 && step <= 4 && state.posCart.length === 0) {
+      state.posStep = 1;
+    } else if (step === 5 && !state.posCompletedReceipt) {
+      state.posStep = 1;
+    } else {
+      state.posStep = step;
+    }
+  } else if (state.posStep < 1 || state.posStep > 5) {
+    state.posStep = 1;
+  }
+
+  state.posWizardOpen = true;
+  document.body.classList.add("pos-wizard-open");
+  $("dashboard-shell")?.classList.add("pos-bg-blurred");
+  $("pos-wizard-backdrop")?.classList.remove("hidden");
+  renderPosWizard();
+
+  if (state.posStep === 1) {
+    if (autoStartCamera) {
+      setTimeout(() => startPosCameraScanner(), 120);
+    } else if (window.innerWidth > 780) {
+      setTimeout(() => $("pos-barcode-input")?.focus(), 80);
+    }
+  }
+}
+
+function closePosWizard() {
+  if (!state.posWizardOpen) return;
+  stopPosCameraScanner();
+  state.posWizardOpen = false;
+  document.body.classList.remove("pos-wizard-open");
+  $("dashboard-shell")?.classList.remove("pos-bg-blurred");
+  $("pos-wizard-backdrop")?.classList.add("hidden");
+  renderPosTab();
+}
+
+function startFreshPosBill({ autoStartCamera = false } = {}) {
+  state.posCart = [];
+  state.posDiscountInr = 0;
+  state.posCustomerId = "";
+  state.posPaymentMethod = "CASH";
+  state.posCashReceived = "";
+  state.posLastScannedInfo = null;
+  state.posCompletedReceipt = null;
+  state.posSearch = "";
+  state.posStep = 1;
+  const inp = $("pos-barcode-input");
+  if (inp) inp.value = "";
+  $("pos-barcode-clear-btn")?.classList.add("hidden");
+  renderPosWizard();
+  renderPosTab();
+  renderAllBadges();
+  if (autoStartCamera) {
+    setTimeout(() => startPosCameraScanner(), 120);
+  }
+}
+
+function setPosStep(nextStep) {
+  const target = Number(nextStep) || 1;
+  if (target < 1 || target > 5) return;
+
+  if (target >= 2 && target <= 4 && state.posCart.length === 0) {
+    playPosBeep(true);
+    showToast("Scan a barcode or tap at least 1 product first.", true);
+    return;
+  }
+  if (target === 5 && !state.posCompletedReceipt) {
+    return;
+  }
+  if (target < 5 && state.posStep === 5) {
+    startFreshPosBill();
+    return;
+  }
+  if (state.posStep === 1 && target !== 1) {
+    stopPosCameraScanner();
+  }
+
+  state.posStep = target;
+  const bodyEl = $("pos-wiz-body");
+  if (bodyEl) bodyEl.scrollTop = 0;
+  renderPosWizard();
+}
+
+function renderPosTab() {
   const subEl = $("pos-header-sub");
   if (subEl && state.activeShop) {
     const cashier =
       state.sessionRole === "STAFF"
         ? getStaffName(state.activeStaffMember) || state.user?.displayName || "Counter Staff"
         : state.activeShop.ownerName || state.user?.displayName || "Owner";
-    subEl.textContent = `Counter: ${cashier} • ${state.activeShop.shopName || "Shop"} • Camera + USB/BT Scanner + Search`;
+    subEl.textContent = `Counter: ${cashier} • ${state.activeShop.shopName || "Shop"} • Scan → Cart → Bargain → UPI/Cash → Bill`;
   }
 
-  renderPosCatalog();
-  renderPosCustomerDropdown();
-  renderPosCart();
+  // Draft bill resume banner
+  const draftBar = $("pos-launcher-draft-pill");
+  const draftTxt = $("pos-launcher-draft-text");
+  const summary = computePosCartSummary();
+  if (draftBar && draftTxt) {
+    if (summary.itemCount > 0) {
+      draftTxt.textContent = `Active cart: ${summary.itemCount} ${summary.itemCount === 1 ? "item" : "items"} • ${formatInr(summary.finalTotal)}`;
+      draftBar.classList.remove("hidden");
+    } else {
+      draftBar.classList.add("hidden");
+    }
+  }
+
+  // Today's counter stats
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+  const todayStartMs = startOfToday.getTime();
+  const todaySales = state.sales.filter((s) => toMillis(s.createdAt) >= todayStartMs);
+  const todayRev = todaySales.reduce((acc, s) => acc + (Number(s.finalTotal) || 0), 0);
+  const todayItems = todaySales.reduce((acc, s) => acc + (Number(s.itemCount) || 0), 0);
+  const activeStockCount = state.variants.filter((v) => isVariantActive(v) && (Number(v.quantity) || 0) > 0).length;
+
+  const kpisEl = $("pos-launcher-kpis");
+  if (kpisEl) {
+    kpisEl.innerHTML = `
+      <article class="kpi-card">
+        <div class="kpi-body">
+          <div class="kpi-label">Today's Counter Bills</div>
+          <div class="kpi-value-row"><span class="kpi-value">${formatNumber(todaySales.length)}</span></div>
+        </div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-body">
+          <div class="kpi-label">Today's Collection</div>
+          <div class="kpi-value-row"><span class="kpi-value">${formatInr(todayRev)}</span></div>
+        </div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-body">
+          <div class="kpi-label">Items Sold Today / In-Stock SKUs</div>
+          <div class="kpi-value-row"><span class="kpi-value">${formatNumber(todayItems)} / ${formatNumber(activeStockCount)}</span></div>
+        </div>
+      </article>
+    `;
+  }
+
+  // Today's recent bills list
+  const recentBody = $("pos-launcher-recent-body");
+  if (recentBody) {
+    if (todaySales.length === 0) {
+      recentBody.innerHTML = `<tr><td colspan="5" class="empty-cell">No bills created today yet. Tap "Scan Barcode" above to start selling!</td></tr>`;
+    } else {
+      recentBody.innerHTML = todaySales
+        .slice(0, 8)
+        .map(
+          (s) => `
+          <tr class="clickable-row" data-pos-sale-id="${escapeHtml(s.id)}">
+            <td>${escapeHtml(formatDateTime(toMillis(s.createdAt)))}</td>
+            <td class="mono"><strong>${escapeHtml(s.invoiceNumber || s.id.slice(0, 8))}</strong></td>
+            <td>${escapeHtml(s.customerName || "Walk-in")}</td>
+            <td><span class="status-pill ${s.paymentMethod === "QR" ? "status-completed" : "status-neutral"}">${s.paymentMethod === "QR" ? "UPI / QR" : "Cash"}</span></td>
+            <td><strong>${formatInr(s.finalTotal)}</strong></td>
+          </tr>
+        `
+        )
+        .join("");
+
+      recentBody.querySelectorAll("[data-pos-sale-id]").forEach((row) => {
+        row.addEventListener("click", () => {
+          const sale = state.sales.find((x) => x.id === row.dataset.posSaleId);
+          if (sale) openSaleDetailModal(sale);
+        });
+      });
+    }
+  }
+}
+
+function renderPosWizard() {
+  if (!state.posWizardOpen) return;
+
+  const soundBtn = $("pos-sound-toggle-btn");
+  if (soundBtn) soundBtn.textContent = state.posSoundEnabled ? "Beep: ON" : "Beep: OFF";
+
+  const wizSub = $("pos-wizard-sub");
+  if (wizSub && state.activeShop) {
+    const cashier =
+      state.sessionRole === "STAFF"
+        ? getStaffName(state.activeStaffMember) || state.user?.displayName || "Counter Staff"
+        : state.activeShop.ownerName || state.user?.displayName || "Owner";
+    wizSub.textContent = `${state.activeShop.shopName || "My Merchant"} • ${cashier}`;
+  }
+
+  // Step progress strip state
+  const step = state.posStep;
+  const hasCart = state.posCart.length > 0;
+  const hasBill = Boolean(state.posCompletedReceipt);
+
+  $("pos-wiz-stepper")
+    ?.querySelectorAll("[data-pos-step]")
+    .forEach((pill) => {
+      const n = Number(pill.dataset.posStep);
+      pill.classList.toggle("active", n === step);
+      pill.classList.toggle("done", n < step || (hasBill && n <= 5));
+      if (n === 5) {
+        pill.disabled = !hasBill;
+      } else if (n >= 2 && n <= 4) {
+        pill.disabled = !hasCart || hasBill;
+      } else {
+        pill.disabled = false;
+      }
+    });
+
+  // Toggle active scene panel
+  for (let i = 1; i <= 5; i++) {
+    $(`pos-scene-${i}`)?.classList.toggle("active", i === step);
+  }
+
+  const summary = computePosCartSummary();
+
+  if (step === 1) {
+    renderPosLastScanBanner();
+    renderPosCatalog();
+  } else if (step === 2) {
+    renderPosCustomerDropdown();
+    renderPosCartScene(summary);
+  } else if (step === 3) {
+    renderPosBargainScene(summary);
+  } else if (step === 4) {
+    renderPosPaymentScene(summary);
+  } else if (step === 5) {
+    renderPosBillScene();
+  }
+
+  renderPosWizardFooter(summary);
+}
+
+function renderPosLastScanBanner() {
+  const banner = $("pos-last-scan-banner");
+  if (!banner) return;
+  const info = state.posLastScannedInfo;
+  if (!info || state.posCart.length === 0) {
+    banner.classList.add("hidden");
+    banner.innerHTML = "";
+    return;
+  }
+  banner.classList.remove("hidden");
+  banner.innerHTML = `
+    <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+      &#10003; Added: <strong>${escapeHtml(info.label)}</strong> &bull; ${formatInr(info.price)} (${info.qtyInCart} in cart)
+    </span>
+    <button type="button" id="pos-last-scan-cart-btn" class="btn-green btn-xs" style="flex-shrink:0;">View Cart &rarr;</button>
+  `;
+  $("pos-last-scan-cart-btn")?.addEventListener("click", () => setPosStep(2));
 }
 
 function renderPosCatalog() {
@@ -4144,7 +4409,7 @@ function renderPosCatalog() {
   if (!categories.includes(state.posCategory)) state.posCategory = "ALL";
 
   pillsWrap.innerHTML = categories
-    .slice(0, 10)
+    .slice(0, 14)
     .map(
       (cat) => `
       <button type="button" class="pill-filter ${cat === state.posCategory ? "active" : ""}" data-pos-cat="${escapeHtml(cat)}">
@@ -4161,7 +4426,7 @@ function renderPosCatalog() {
     });
   });
 
-  const q = String(state.posSearch || state.searchQuery || "").trim().toLowerCase();
+  const q = String(state.posSearch || "").trim().toLowerCase();
   const filtered = activeVars
     .filter((v) => {
       if (state.posCategory !== "ALL" && v.category !== state.posCategory) return false;
@@ -4183,7 +4448,7 @@ function renderPosCatalog() {
     });
 
   if (countEl) {
-    countEl.textContent = `AVAILABLE ITEMS (${formatNumber(filtered.length)})`;
+    countEl.textContent = `TAP TO ADD (${formatNumber(filtered.length)} ITEMS)`;
   }
 
   if (filtered.length === 0) {
@@ -4212,7 +4477,7 @@ function renderPosCatalog() {
           <div>
             <div class="pos-prod-top">
               <div class="pos-prod-thumb">${imgSrc ? `<img src="${imgSrc}" alt="" />` : escapeHtml(initialsOf(v.productName))}</div>
-              ${inCartQty > 0 ? `<span class="status-pill status-completed">${inCartQty} in bill</span>` : `<span class="pos-stock-chip ${stockCls}">${stockTxt}</span>`}
+              ${inCartQty > 0 ? `<span class="status-pill status-completed">${inCartQty} in cart</span>` : `<span class="pos-stock-chip ${stockCls}">${stockTxt}</span>`}
             </div>
             <div class="pos-prod-title" style="margin-top:8px;">${escapeHtml(v.productName || "Item")}</div>
             ${variantSub ? `<div class="pos-prod-variant">${escapeHtml(variantSub)}</div>` : ""}
@@ -4220,7 +4485,7 @@ function renderPosCatalog() {
           </div>
           <div class="pos-prod-foot">
             <span class="pos-prod-price">${formatInr(v.sellingPrice)}</span>
-            <span style="font-size:0.74rem;font-weight:700;color:var(--brand-primary);">+ Add</span>
+            <span style="font-size:0.74rem;font-weight:800;color:var(--brand-primary);">${inCartQty > 0 ? "+1 More" : "+ Add"}</span>
           </div>
         </button>
       `;
@@ -4251,30 +4516,13 @@ function renderPosCustomerDropdown() {
       .join("");
 }
 
-function renderPosCart() {
-  const summary = computePosCartSummary();
+function renderPosCartScene(summary) {
   const countPill = $("pos-cart-count-pill");
   const itemsWrap = $("pos-cart-items");
-  const totalsWrap = $("pos-totals-box");
-  const discInput = $("pos-discount-input");
-  const discHint = $("pos-discount-limit-hint");
-  const upiPanel = $("pos-upi-qr-panel");
-  const checkoutBtn = $("pos-complete-sale-btn");
+  const miniTotals = $("pos-cart-mini-totals");
 
   if (countPill) {
     countPill.textContent = `${summary.itemCount} ${summary.itemCount === 1 ? "item" : "items"}`;
-  }
-
-  if (discHint) {
-    discHint.textContent =
-      summary.subtotal > 0
-        ? `Max ${summary.maxPct}% (${formatInr(summary.maxDiscountAllowed)})`
-        : state.sessionRole === "STAFF"
-        ? `Staff limit: ${summary.maxPct}%`
-        : "";
-  }
-  if (discInput && document.activeElement !== discInput) {
-    discInput.value = state.posDiscountInr > 0 ? String(state.posDiscountInr) : "";
   }
 
   if (itemsWrap) {
@@ -4282,7 +4530,7 @@ function renderPosCart() {
       itemsWrap.innerHTML = `
         <div class="pos-empty-cart">
           <strong>Cart is empty</strong>
-          <span>Scan any product barcode or tap an item from the catalog to start billing.</span>
+          <span>Go back to Step 1 to scan a barcode or tap products.</span>
         </div>
       `;
     } else {
@@ -4325,12 +4573,91 @@ function renderPosCart() {
       itemsWrap.querySelectorAll("[data-pos-qty-del]").forEach((btn) => {
         btn.addEventListener("click", () => {
           state.posCart = state.posCart.filter((c) => c.variantId !== btn.dataset.posQtyDel);
-          renderPosCart();
-          renderPosCatalog();
+          if (state.posCart.length === 0) state.posStep = 1;
+          renderPosWizard();
+          renderPosTab();
           renderAllBadges();
         });
       });
     }
+  }
+
+  if (miniTotals) {
+    miniTotals.innerHTML = `
+      <div class="pos-total-row"><span>Total Items</span><strong>${summary.itemCount} pcs</strong></div>
+      <div class="pos-total-row grand"><span>Cart Subtotal</span><strong>${formatInr(summary.subtotal)}</strong></div>
+    `;
+  }
+}
+
+function renderPosBargainScene(summary) {
+  const hero = $("pos-bargain-hero");
+  const chipsWrap = $("pos-bargain-chips");
+  const discInput = $("pos-discount-input");
+  const finalPriceInput = $("pos-final-price-input");
+  const discHint = $("pos-discount-limit-hint");
+  const totalsWrap = $("pos-totals-box");
+
+  if (discHint) {
+    discHint.textContent =
+      state.sessionRole === "STAFF"
+        ? `Staff Max: ${summary.maxPct}% (${formatInr(summary.maxDiscountAllowed)})`
+        : `Max allowed: ${formatInr(summary.maxDiscountAllowed)}`;
+  }
+
+  if (hero) {
+    hero.innerHTML = `
+      <div class="pos-bargain-metric">
+        <span>Original Bill</span>
+        <strong>${formatInr(summary.subtotal)}</strong>
+      </div>
+      <div class="pos-bargain-metric">
+        <span>Bargain Off</span>
+        <strong>-${formatInr(summary.totalDiscount)}</strong>
+      </div>
+      <div class="pos-bargain-metric highlight">
+        <span>Final Payable</span>
+        <strong>${formatInr(summary.finalTotal)}</strong>
+      </div>
+    `;
+  }
+
+  if (chipsWrap) {
+    const pct5 = Math.round(summary.subtotal * 0.05);
+    const pct10 = Math.round(summary.subtotal * 0.1);
+    const presets = [
+      { label: "No Discount", amt: 0 },
+      { label: "₹20 Off", amt: 20 },
+      { label: "₹50 Off", amt: 50 },
+      { label: "₹100 Off", amt: 100 },
+      ...(pct5 > 0 ? [{ label: `5% (₹${pct5})`, amt: pct5 }] : []),
+      ...(pct10 > 0 ? [{ label: `10% (₹${pct10})`, amt: pct10 }] : []),
+    ].filter((p, idx, arr) => p.amt <= summary.maxDiscountAllowed && arr.findIndex((x) => x.amt === p.amt) === idx);
+
+    chipsWrap.innerHTML = presets
+      .map(
+        (p) => `
+        <button type="button" class="pos-chip-btn ${Math.round(summary.totalDiscount) === p.amt ? "active" : ""}" data-bargain-amt="${p.amt}">
+          ${escapeHtml(p.label)}
+        </button>
+      `
+      )
+      .join("");
+
+    chipsWrap.querySelectorAll("[data-bargain-amt]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.posDiscountInr = Number(btn.dataset.bargainAmt) || 0;
+        renderPosWizard();
+      });
+    });
+  }
+
+  if (discInput && document.activeElement !== discInput) {
+    discInput.value = summary.totalDiscount > 0 ? String(Math.round(summary.totalDiscount)) : "";
+  }
+  if (finalPriceInput && document.activeElement !== finalPriceInput) {
+    const netBeforeTax = Math.max(0, Math.round(summary.subtotal - summary.totalDiscount));
+    finalPriceInput.value = String(netBeforeTax);
   }
 
   if (totalsWrap) {
@@ -4351,45 +4678,218 @@ function renderPosCart() {
       <div class="pos-total-row"><span>Subtotal (${summary.itemCount} pcs)</span><strong>₹${summary.subtotal.toFixed(2)}</strong></div>
       ${summary.totalDiscount > 0 ? `<div class="pos-total-row"><span>Bargain Discount</span><strong style="color:var(--danger-text);">-₹${summary.totalDiscount.toFixed(2)}</strong></div>` : ""}
       ${gstRows}
-      <div class="pos-total-row grand"><span>Grand Total</span><strong>${formatInr(summary.finalTotal)}</strong></div>
+      <div class="pos-total-row grand"><span>Final Payable</span><strong>${formatInr(summary.finalTotal)}</strong></div>
+    `;
+  }
+}
+
+function renderPosPaymentScene(summary) {
+  const banner = $("pos-pay-summary-banner");
+  const cashPanel = $("pos-cash-tender-panel");
+  const upiPanel = $("pos-upi-qr-panel");
+  const cashChips = $("pos-cash-quick-chips");
+  const cashInput = $("pos-cash-received-input");
+  const changeBadge = $("pos-cash-change-badge");
+
+  const customer = state.posCustomerId ? state.customers.find((c) => c.id === state.posCustomerId) : null;
+  if (banner) {
+    banner.innerHTML = `
+      <div>
+        <div class="selector-micro-label">FINAL PAYABLE AMOUNT</div>
+        <div style="font-size:0.82rem;color:var(--text-secondary);margin-top:2px;">
+          ${summary.itemCount} ${summary.itemCount === 1 ? "item" : "items"}
+          ${summary.totalDiscount > 0 ? ` &bull; Bargain Saved ${formatInr(summary.totalDiscount)}` : ""}
+          &bull; ${escapeHtml(customer?.name || "Walk-in Customer")}
+        </div>
+      </div>
+      <div class="pos-pay-summary-amount">${formatInr(summary.finalTotal)}</div>
     `;
   }
 
-  // Update Payment method tabs & Shop Customer UPI QR display
   $("pos-payment-tabs")
     ?.querySelectorAll("[data-pay-method]")
     .forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.payMethod === state.posPaymentMethod);
     });
 
-  if (upiPanel) {
-    if (state.posPaymentMethod === "QR") {
+  if (state.posPaymentMethod === "QR") {
+    cashPanel?.classList.add("hidden");
+    if (upiPanel) {
       const qrSrc = base64ToImgSrc(state.activeShop?.customerUpiQrBase64);
       const qrLbl = String(state.activeShop?.customerUpiLabel || state.activeShop?.shopName || "Shop UPI QR").trim();
       upiPanel.classList.remove("hidden");
       upiPanel.innerHTML = qrSrc
         ? `
-          <div style="font-size:0.78rem;font-weight:800;color:var(--brand-primary);">COLLECT ${formatInr(summary.finalTotal)} VIA UPI</div>
+          <div style="font-size:0.82rem;font-weight:800;color:var(--brand-primary);">COLLECT ${formatInr(summary.finalTotal)} VIA UPI</div>
           <div class="pos-upi-qr-frame"><img src="${qrSrc}" alt="Shop Customer UPI QR" /></div>
-          <div style="font-size:0.8rem;font-weight:700;">${escapeHtml(qrLbl)}</div>
-          <div style="font-size:0.73rem;color:var(--text-secondary);">Confirm payment received on your phone before tapping Complete Sale.</div>
+          <div style="font-size:0.86rem;font-weight:800;">${escapeHtml(qrLbl)}</div>
+          <div style="font-size:0.76rem;color:var(--text-secondary);">Verify UPI payment received on your phone, then tap Proceed Payment below.</div>
         `
         : `
-          <div style="font-size:0.82rem;font-weight:700;">Shop Customer UPI QR Not Uploaded Yet</div>
-          <div style="font-size:0.76rem;color:var(--text-secondary);">Collect ${formatInr(summary.finalTotal)} on your counter QR stand, then click Complete Sale below. (Owner can upload Shop QR in the Android app Settings.)</div>
+          <div style="font-size:0.86rem;font-weight:800;">Shop Customer UPI QR Not Uploaded Yet</div>
+          <div style="font-size:0.78rem;color:var(--text-secondary);">Collect ${formatInr(summary.finalTotal)} on your counter QR stand, then tap Proceed Payment below. (Owner can upload Shop QR in the Android app Settings.)</div>
         `;
-    } else {
-      upiPanel.classList.add("hidden");
-      upiPanel.innerHTML = "";
+    }
+  } else {
+    upiPanel?.classList.add("hidden");
+    cashPanel?.classList.remove("hidden");
+    const exact = Math.round(summary.finalTotal);
+    const round100 = Math.ceil(exact / 100) * 100;
+    const round500 = Math.ceil(exact / 500) * 500;
+    const tenderOptions = Array.from(new Set([exact, round100, round500, 500, 1000, 2000].filter((n) => n >= exact))).slice(0, 5);
+    const entered = state.posCashReceived !== "" ? Number(state.posCashReceived) : exact;
+
+    if (cashChips) {
+      cashChips.innerHTML = tenderOptions
+        .map(
+          (amt, idx) => `
+          <button type="button" class="pos-chip-btn ${entered === amt ? "active" : ""}" data-cash-tender="${amt}">
+            ${idx === 0 ? `Exact (${formatInr(amt)})` : formatInr(amt)}
+          </button>
+        `
+        )
+        .join("");
+      cashChips.querySelectorAll("[data-cash-tender]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.posCashReceived = String(btn.dataset.cashTender || "");
+          renderPosPaymentScene(computePosCartSummary());
+        });
+      });
+    }
+
+    if (cashInput && document.activeElement !== cashInput) {
+      cashInput.value = state.posCashReceived;
+    }
+    if (changeBadge) {
+      const diff = Math.round((Number.isFinite(entered) ? entered : exact) - exact);
+      if (state.posCashReceived === "" || diff === 0) {
+        changeBadge.classList.remove("short");
+        changeBadge.textContent = "Exact Cash";
+      } else if (diff > 0) {
+        changeBadge.classList.remove("short");
+        changeBadge.textContent = `Return Change: ${formatInr(diff)}`;
+      } else {
+        changeBadge.classList.add("short");
+        changeBadge.textContent = `Short by ${formatInr(Math.abs(diff))}`;
+      }
     }
   }
+}
 
-  if (checkoutBtn) {
-    checkoutBtn.disabled = state.posSubmitting || summary.lines.length === 0;
+function renderPosBillScene() {
+  const host = $("pos-bill-scene-body");
+  if (!host || !state.posCompletedReceipt) return;
+  const { sale, items } = state.posCompletedReceipt;
+  const waUrl = buildWhatsAppReceiptUrl(sale, items);
+  const defaultWidth = Number(state.activeShop?.receiptPaperWidthMm) === 58 ? 58 : 80;
+
+  const rows = items
+    .map(
+      (i) => `
+      <tr>
+        <td><strong>${escapeHtml(i.productName)}</strong> <span style="color:var(--text-muted)">${escapeHtml([i.size, i.colour].filter(Boolean).join("/"))}</span></td>
+        <td>${formatNumber(i.quantity)}</td>
+        <td>${formatInr(i.finalUnitPrice)}</td>
+        <td><strong>${formatInr(i.lineTotal)}</strong></td>
+      </tr>
+    `
+    )
+    .join("");
+
+  host.innerHTML = `
+    <div class="pos-bill-hero-check">
+      <div class="pos-bill-check-circle" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="20 6 9 17 4 12"></polyline>
+        </svg>
+      </div>
+      <h3 style="margin:0;font-size:1.2rem;font-weight:800;">Bill Generated &amp; Saved!</h3>
+      <div style="font-size:0.82rem;color:var(--text-secondary);margin-top:3px;">
+        Invoice <strong class="mono">${escapeHtml(sale.invoiceNumber)}</strong> &bull; Stock synced live to App &amp; Cloud
+      </div>
+    </div>
+
+    <div class="pos-bill-actions-grid">
+      <button type="button" id="pos-bill-print-80" class="${defaultWidth === 80 ? "btn-green" : "btn-outline"} pos-bill-action-btn">Print 80mm Bill</button>
+      <button type="button" id="pos-bill-print-58" class="${defaultWidth === 58 ? "btn-green" : "btn-outline"} pos-bill-action-btn">Print 58mm Bill</button>
+      <a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="btn-outline pos-bill-action-btn">WhatsApp Bill</a>
+    </div>
+
+    <div class="pos-bill-receipt-card">
+      <div class="kv-list" style="margin-bottom:12px;">
+        <div class="kv-row"><span class="kv-label">Shop</span><span class="kv-val"><strong>${escapeHtml(state.activeShop?.shopName || "My Merchant")}</strong></span></div>
+        <div class="kv-row"><span class="kv-label">Bill No</span><span class="kv-val mono">${escapeHtml(sale.invoiceNumber)}</span></div>
+        <div class="kv-row"><span class="kv-label">Customer</span><span class="kv-val">${escapeHtml(sale.customerName || "Walk-in")} ${sale.customerMobile ? `(${escapeHtml(sale.customerMobile)})` : ""}</span></div>
+        <div class="kv-row"><span class="kv-label">Payment</span><span class="kv-val">${sale.paymentMethod === "QR" ? "UPI / QR (Received)" : "Cash"}</span></div>
+        ${Number(sale.totalDiscount) > 0 ? `<div class="kv-row"><span class="kv-label">Bargain Discount</span><span class="kv-val" style="color:var(--danger-text);">-${formatInr(sale.totalDiscount)}</span></div>` : ""}
+        <div class="kv-row"><span class="kv-label">Grand Total</span><span class="kv-val" style="font-size:1.1rem;color:var(--brand-primary);"><strong>${formatInr(sale.finalTotal)}</strong></span></div>
+      </div>
+
+      <div class="table-scroll">
+        <table class="erp-table">
+          <thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th>Total</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    </div>
+  `;
+
+  $("pos-bill-print-80")?.addEventListener("click", () => printThermalReceiptFromWeb(sale, items, 80));
+  $("pos-bill-print-58")?.addEventListener("click", () => printThermalReceiptFromWeb(sale, items, 58));
+}
+
+function renderPosWizardFooter(summary) {
+  const left = $("pos-wiz-footer-left");
+  const right = $("pos-wiz-footer-right");
+  if (!left || !right) return;
+
+  const step = state.posStep;
+  if (step === 1) {
+    left.innerHTML = `
+      <div class="pos-wiz-cart-pill-summary">
+        <span>${summary.itemCount} ${summary.itemCount === 1 ? "item" : "items"} in cart</span>
+        <strong>${formatInr(summary.subtotal)}</strong>
+      </div>
+    `;
+    right.innerHTML = `
+      <button type="button" id="pos-foot-next-btn" class="btn-green pos-wiz-primary-btn" ${summary.itemCount === 0 ? "disabled" : ""}>
+        ${summary.itemCount === 0 ? "Scan / Tap Item" : `Go to Cart (${summary.itemCount}) &rarr;`}
+      </button>
+    `;
+    $("pos-foot-next-btn")?.addEventListener("click", () => setPosStep(2));
+  } else if (step === 2) {
+    left.innerHTML = `<button type="button" id="pos-foot-back-btn" class="btn-outline pos-wiz-back-btn">&larr; Scan</button>`;
+    right.innerHTML = `
+      <button type="button" id="pos-foot-next-btn" class="btn-green pos-wiz-primary-btn" ${summary.itemCount === 0 ? "disabled" : ""}>
+        Next: Bargain (${formatInr(summary.subtotal)}) &rarr;
+      </button>
+    `;
+    $("pos-foot-back-btn")?.addEventListener("click", () => setPosStep(1));
+    $("pos-foot-next-btn")?.addEventListener("click", () => setPosStep(3));
+  } else if (step === 3) {
+    left.innerHTML = `<button type="button" id="pos-foot-back-btn" class="btn-outline pos-wiz-back-btn">&larr; Cart</button>`;
+    right.innerHTML = `
+      <button type="button" id="pos-foot-next-btn" class="btn-green pos-wiz-primary-btn">
+        Choose Payment (${formatInr(summary.finalTotal)}) &rarr;
+      </button>
+    `;
+    $("pos-foot-back-btn")?.addEventListener("click", () => setPosStep(2));
+    $("pos-foot-next-btn")?.addEventListener("click", () => setPosStep(4));
+  } else if (step === 4) {
     const payLabel = state.posPaymentMethod === "QR" ? "UPI Received" : "Cash";
-    checkoutBtn.textContent = state.posSubmitting
-      ? "Saving Bill & Updating Stock..."
-      : `Complete Sale (${payLabel}) — ${formatInr(summary.finalTotal)}`;
+    left.innerHTML = `<button type="button" id="pos-foot-back-btn" class="btn-outline pos-wiz-back-btn" ${state.posSubmitting ? "disabled" : ""}>&larr; Bargain</button>`;
+    right.innerHTML = `
+      <button type="button" id="pos-foot-proceed-btn" class="btn-green pos-wiz-primary-btn" ${state.posSubmitting || summary.lines.length === 0 ? "disabled" : ""}>
+        ${state.posSubmitting ? "Processing Bill..." : `Proceed (${payLabel}) &mdash; ${formatInr(summary.finalTotal)} &#10003;`}
+      </button>
+    `;
+    $("pos-foot-back-btn")?.addEventListener("click", () => setPosStep(3));
+    $("pos-foot-proceed-btn")?.addEventListener("click", handlePosCompleteSale);
+  } else if (step === 5) {
+    left.innerHTML = `<button type="button" id="pos-foot-close-btn" class="btn-outline pos-wiz-back-btn">Close</button>`;
+    right.innerHTML = `<button type="button" id="pos-foot-new-btn" class="btn-green pos-wiz-primary-btn">+ Start Next Bill (Scan)</button>`;
+    $("pos-foot-close-btn")?.addEventListener("click", closePosWizard);
+    $("pos-foot-new-btn")?.addEventListener("click", () => startFreshPosBill({ autoStartCamera: false }));
   }
 }
 
@@ -4462,7 +4962,7 @@ async function handlePosCompleteSale() {
   }
 
   state.posSubmitting = true;
-  renderPosCart();
+  renderPosWizard();
 
   try {
     const shop = state.activeShop;
@@ -4660,25 +5160,30 @@ async function handlePosCompleteSale() {
 
     await batch.commit();
 
-    // Reset cart for next customer
+    // Advance seamlessly to Step 5 (Bill / Receipt) inside the same blurred wizard
+    const completedSaleObj = { id: saleId, ...salePayload, createdAt: nowMillis };
+    state.posCompletedReceipt = { sale: completedSaleObj, items: createdItemsForReceipt };
     state.posCart = [];
     state.posDiscountInr = 0;
     state.posCustomerId = "";
     state.posPaymentMethod = "CASH";
+    state.posCashReceived = "";
+    state.posLastScannedInfo = null;
+    state.posStep = 5;
     playPosBeep(false);
     renderPosTab();
     renderAllBadges();
     showToast(`Bill ${invoiceNumber} saved! (${formatInr(summary.finalTotal)})`);
-
-    // Show instant thermal print & WhatsApp receipt modal
-    openPostSaleReceiptModal({ id: saleId, ...salePayload, createdAt: nowMillis }, createdItemsForReceipt);
+    const bodyEl = $("pos-wiz-body");
+    if (bodyEl) bodyEl.scrollTop = 0;
+    renderPosWizard();
   } catch (err) {
     console.error("POS checkout failed:", err);
     playPosBeep(true);
     showToast(err?.message || "Could not complete sale. Please try again.", true);
   } finally {
     state.posSubmitting = false;
-    renderPosCart();
+    renderPosWizard();
   }
 }
 
@@ -6078,13 +6583,24 @@ $("blocked-signout-btn").addEventListener("click", handleSignOut);
 $("signout-btn").addEventListener("click", handleSignOut);
 
 document.querySelectorAll(".nav-link[data-tab]").forEach((btn) => {
-  btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+  btn.addEventListener("click", () => {
+    const target = btn.dataset.tab;
+    switchTab(target);
+    if (target === "pos") {
+      openPosWizard();
+    }
+  });
 });
 
 document.querySelectorAll("[data-jump-tab]").forEach((btn) => {
   btn.addEventListener("click", () => {
     $("owner-dropdown").classList.add("hidden");
-    switchTab(btn.dataset.jumpTab);
+    const target = btn.dataset.jumpTab;
+    if (target === "pos") {
+      openPosWizard();
+    } else {
+      switchTab(target);
+    }
   });
 });
 
@@ -6559,12 +7075,34 @@ $("inv-alert-box-btn").addEventListener("click", () => {
 });
 
 $("notif-bell-btn").addEventListener("click", openStockAlertsModal);
-$("quick-pos-btn")?.addEventListener("click", () => switchTab("pos"));
+$("quick-pos-btn")?.addEventListener("click", () => openPosWizard());
 $("quick-barcode-btn").addEventListener("click", () => switchTab("barcodes"));
 $("quick-export-btn").addEventListener("click", exportSalesCsv);
 $("quick-settings-btn").addEventListener("click", () => switchTab("settings"));
 $("export-sales-csv-btn").addEventListener("click", exportSalesCsv);
 $("reports-export-btn").addEventListener("click", exportSalesCsv);
+
+// POS Counter Launcher Buttons
+$("pos-launcher-open-btn")?.addEventListener("click", () => openPosWizard({ step: 1 }));
+$("pos-launcher-search-btn")?.addEventListener("click", () => openPosWizard({ step: 1 }));
+$("pos-launcher-camera-btn")?.addEventListener("click", () => openPosWizard({ step: 1, autoStartCamera: true }));
+$("pos-launcher-resume-btn")?.addEventListener("click", () => openPosWizard({ step: 2 }));
+
+// Blurred POS Wizard Header, Stepper & Backdrop Events
+$("pos-wizard-close-btn")?.addEventListener("click", () => {
+  if (!state.posSubmitting) closePosWizard();
+});
+$("pos-wizard-backdrop")?.addEventListener("click", (e) => {
+  if (e.target === $("pos-wizard-backdrop") && !state.posSubmitting) {
+    closePosWizard();
+  }
+});
+$("pos-wiz-stepper")?.addEventListener("click", (e) => {
+  const pill = e.target.closest("[data-pos-step]");
+  if (!pill || pill.disabled) return;
+  setPosStep(Number(pill.dataset.posStep));
+});
+$("pos-cart-add-more-btn")?.addEventListener("click", () => setPosStep(1));
 
 // Auth Role Switcher & Staff Activation Events
 setAuthRoleMode(state.authRole);
@@ -6584,7 +7122,7 @@ $("staff-act-switch-owner-btn")?.addEventListener("click", () => {
 });
 $("staff-act-signout-btn")?.addEventListener("click", handleSignOut);
 
-// Live Barcode POS Billing Events
+// Live Barcode POS Billing Events (Inside Step-by-Step Wizard)
 $("pos-barcode-input")?.addEventListener("input", (e) => {
   state.posSearch = (e.target.value || "").trim();
   $("pos-barcode-clear-btn")?.classList.toggle("hidden", !state.posSearch);
@@ -6612,7 +7150,7 @@ $("pos-barcode-add-btn")?.addEventListener("click", () => {
 $("pos-sound-toggle-btn")?.addEventListener("click", () => {
   state.posSoundEnabled = !state.posSoundEnabled;
   const btn = $("pos-sound-toggle-btn");
-  if (btn) btn.textContent = state.posSoundEnabled ? "Sound: ON" : "Sound: OFF";
+  if (btn) btn.textContent = state.posSoundEnabled ? "Beep: ON" : "Beep: OFF";
   if (state.posSoundEnabled) playPosBeep(false);
 });
 $("pos-camera-toggle-btn")?.addEventListener("click", startPosCameraScanner);
@@ -6621,8 +7159,10 @@ $("pos-clear-cart-btn")?.addEventListener("click", () => {
   if (state.posCart.length === 0) return;
   state.posCart = [];
   state.posDiscountInr = 0;
-  renderPosCart();
-  renderPosCatalog();
+  state.posLastScannedInfo = null;
+  state.posStep = 1;
+  renderPosWizard();
+  renderPosTab();
   renderAllBadges();
   showToast("Cart cleared");
 });
@@ -6644,15 +7184,25 @@ $("pos-new-cust-save")?.addEventListener("click", handlePosQuickAddCustomer);
 $("pos-discount-input")?.addEventListener("input", (e) => {
   const raw = Math.max(0, Number(e.target.value) || 0);
   state.posDiscountInr = raw;
-  renderPosCart();
+  renderPosWizard();
+});
+$("pos-final-price-input")?.addEventListener("input", (e) => {
+  const summary = computePosCartSummary();
+  const desiredFinal = Math.max(0, Number(e.target.value) || 0);
+  const neededDiscount = Math.max(0, Math.round(summary.subtotal - desiredFinal));
+  state.posDiscountInr = Math.min(neededDiscount, summary.maxDiscountAllowed, summary.subtotal);
+  renderPosWizard();
 });
 $("pos-payment-tabs")?.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-pay-method]");
   if (!btn) return;
   state.posPaymentMethod = btn.dataset.payMethod === "QR" ? "QR" : "CASH";
-  renderPosCart();
+  renderPosWizard();
 });
-$("pos-complete-sale-btn")?.addEventListener("click", handlePosCompleteSale);
+$("pos-cash-received-input")?.addEventListener("input", (e) => {
+  state.posCashReceived = e.target.value;
+  renderPosPaymentScene(computePosCartSummary());
+});
 
 $("detail-modal-close").addEventListener("click", closeModal);
 $("detail-modal-backdrop").addEventListener("click", (e) => {
@@ -6662,6 +7212,10 @@ $("detail-modal-backdrop").addEventListener("click", (e) => {
 // Close any open modal with Escape key
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
+  if (state.posWizardOpen && !state.posSubmitting) {
+    closePosWizard();
+    return;
+  }
   if (!$("legal-modal-backdrop").classList.contains("hidden")) closeLegalModal();
   if (!$("delete-account-modal-backdrop").classList.contains("hidden")) closeDeleteAccountModal();
   if (!$("add-product-modal-backdrop").classList.contains("hidden")) closeAddProductModal();

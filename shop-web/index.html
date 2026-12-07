@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261207-1" />
+  <link rel="stylesheet" href="./styles.css?v=20261207-2" />
   <script>
     (function () {
       try {
@@ -818,145 +818,79 @@
         </section>
 
         <!-- =============================================================== -->
-        <!-- TAB 1B: LIVE BARCODE POS BILLING (Owner & Counter Staff)        -->
+        <!-- TAB 1B: POS BILLING LAUNCHER (Opens Blurred Step-by-Step POS)   -->
         <!-- =============================================================== -->
         <section id="tab-pos" class="tab-panel">
           <div class="section-header-bar">
             <div>
-              <h1 class="page-heading">Live Barcode POS Billing</h1>
-              <p class="page-sub" id="pos-header-sub">Scan barcodes with camera or USB/Bluetooth scanner, search catalog, and generate instant bills.</p>
+              <h1 class="page-heading">POS Billing Counter</h1>
+              <p class="page-sub" id="pos-header-sub">Fast step-by-step billing: Scan &rarr; Cart &rarr; Bargain &rarr; UPI/Cash &rarr; Bill.</p>
             </div>
             <div class="toolbar-controls">
-              <button type="button" id="pos-sound-toggle-btn" class="btn-outline" title="Toggle Scanner Beep Sound">Sound: ON</button>
-              <button type="button" id="pos-camera-toggle-btn" class="btn-green">Start Camera Scan</button>
+              <button type="button" id="pos-launcher-open-btn" class="btn-green">+ Start New Bill</button>
             </div>
           </div>
 
-          <div class="pos-workspace-grid">
-            <!-- LEFT: SCANNER + QUICK PRODUCT FINDER -->
-            <div class="pos-left-col">
-              <section class="erp-card pos-scanner-panel">
-                <div class="pos-scan-input-bar">
-                  <div class="pos-scan-input-wrap">
-                    <svg class="pos-scan-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-                      <path d="M3 5v14"></path><path d="M7 5v14"></path><path d="M11 5v14"></path><path d="M15 5v14"></path><path d="M19 5v14"></path>
-                    </svg>
-                    <input
-                      type="text"
-                      id="pos-barcode-input"
-                      autocomplete="off"
-                      placeholder="Scan with USB/BT barcode gun or search product / SKU..."
-                      aria-label="Scan barcode or search product"
-                    />
-                    <button type="button" id="pos-barcode-clear-btn" class="search-clear-btn hidden" aria-label="Clear search">&times;</button>
-                  </div>
-                  <button type="button" id="pos-barcode-add-btn" class="btn-green">Add / Scan</button>
-                </div>
-
-                <!-- Live Camera Viewport (Hidden until started) -->
-                <div id="pos-camera-card" class="pos-camera-card hidden">
-                  <div class="scanner-camera-head" style="margin-bottom:8px;">
-                    <div>
-                      <strong>Live POS Camera Scanner</strong>
-                      <div id="pos-camera-status" class="scanner-status-text">Point camera at product barcode to add directly to cart.</div>
-                    </div>
-                    <button type="button" id="pos-camera-stop-btn" class="btn-outline btn-xs">Stop Camera</button>
-                  </div>
-                  <div id="pos-camera-viewport-wrap" class="camera-viewport-wrap">
-                    <video id="pos-camera-video" playsinline muted></video>
-                    <div id="pos-camera-html5-region" class="camera-html5-region" hidden></div>
-                    <div class="camera-scan-reticle" aria-hidden="true">
-                      <span class="reticle-corner tl"></span>
-                      <span class="reticle-corner tr"></span>
-                      <span class="reticle-corner bl"></span>
-                      <span class="reticle-corner br"></span>
-                      <span class="reticle-laser"></span>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="pos-catalog-head">
-                  <span id="pos-catalog-count" class="selector-micro-label">AVAILABLE PRODUCTS</span>
-                  <div class="pill-filter-group" id="pos-category-pills"></div>
-                </div>
-
-                <div id="pos-catalog-grid" class="pos-catalog-grid">
-                  <div class="empty-mini">Loading shop catalog...</div>
-                </div>
-              </section>
-            </div>
-
-            <!-- RIGHT: LIVE CART, CUSTOMER & CHECKOUT -->
-            <div class="pos-right-col">
-              <section class="erp-card pos-cart-card">
-                <div class="card-header compact">
-                  <div style="display:flex;align-items:center;gap:8px;">
-                    <h2 class="card-title-upper">CURRENT BILL</h2>
-                    <span id="pos-cart-count-pill" class="status-pill status-completed">0 items</span>
-                  </div>
-                  <button type="button" id="pos-clear-cart-btn" class="link-btn" style="color:var(--danger-text);">Clear</button>
-                </div>
-
-                <!-- Customer Picker -->
-                <div class="pos-customer-bar">
-                  <div style="flex:1;min-width:0;">
-                    <label for="pos-customer-select" class="selector-micro-label" style="display:block;margin-bottom:4px;">CUSTOMER</label>
-                    <select id="pos-customer-select" class="erp-select" style="width:100%;">
-                      <option value="">Walk-in Customer</option>
-                    </select>
-                  </div>
-                  <button type="button" id="pos-quick-customer-toggle" class="btn-outline btn-xs" style="height:38px;align-self:flex-end;">+ New</button>
-                </div>
-
-                <div id="pos-quick-customer-form" class="pos-quick-cust-box hidden">
-                  <div class="form-grid-2">
-                    <input type="text" id="pos-new-cust-name" class="erp-input-sm" maxlength="100" placeholder="Customer Name *" />
-                    <input type="tel" id="pos-new-cust-mobile" class="erp-input-sm" maxlength="20" placeholder="10-digit Mobile *" />
-                  </div>
-                  <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
-                    <button type="button" id="pos-new-cust-cancel" class="btn-outline btn-xs">Cancel</button>
-                    <button type="button" id="pos-new-cust-save" class="btn-green btn-xs">Save Customer</button>
-                  </div>
-                </div>
-
-                <!-- Cart Lines -->
-                <div id="pos-cart-items" class="pos-cart-items">
-                  <div class="pos-empty-cart">
-                    <strong>Cart is empty</strong>
-                    <span>Scan any product barcode or tap an item from the catalog to start billing.</span>
-                  </div>
-                </div>
-
-                <!-- Bargain / Discount Input -->
-                <div class="pos-discount-row">
-                  <label for="pos-discount-input">Bill Bargain / Discount (&#8377;)</label>
-                  <div class="pos-discount-controls">
-                    <input type="number" id="pos-discount-input" class="erp-input-sm mono" min="0" step="1" placeholder="0" />
-                    <span id="pos-discount-limit-hint" class="field-hint"></span>
-                  </div>
-                </div>
-
-                <!-- Totals & GST Summary -->
-                <div id="pos-totals-box" class="pos-totals-box"></div>
-
-                <!-- Payment Method Selector -->
-                <div class="pos-pay-method-wrap">
-                  <div class="selector-micro-label" style="margin-bottom:6px;">PAYMENT METHOD</div>
-                  <div class="mode-switcher-tabs" id="pos-payment-tabs">
-                    <button type="button" class="mode-tab-btn active" data-pay-method="CASH">Cash Payment</button>
-                    <button type="button" class="mode-tab-btn" data-pay-method="QR">UPI / QR Code</button>
-                  </div>
-                </div>
-
-                <!-- Shop Customer UPI QR Display (shown when QR selected) -->
-                <div id="pos-upi-qr-panel" class="pos-upi-qr-panel hidden"></div>
-
-                <button type="button" id="pos-complete-sale-btn" class="btn-green pos-checkout-btn" disabled>
-                  Complete Sale &mdash; &#8377;0
+          <!-- Clean Hero Launcher Card -->
+          <section class="erp-card pos-launcher-hero">
+            <div class="pos-launcher-hero-left">
+              <div class="pos-launcher-badge">STEP-BY-STEP COUNTER MODE</div>
+              <h2>Ready to Sell? Open Focused Billing</h2>
+              <p>Everything behind blurs out so you can scan barcodes with camera or USB/Bluetooth scanner, apply bargain discount, take Cash or UPI QR payment, and print/share the bill effortlessly.</p>
+              <div class="pos-launcher-actions">
+                <button type="button" id="pos-launcher-camera-btn" class="btn-green pos-launch-cta">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px;">
+                    <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
+                    <path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
+                    <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path>
+                    <path d="M7 21H5a2 2 0 0 1-2-2v-2"></path>
+                    <path d="M7 12h10"></path>
+                  </svg>
+                  <span>Scan Barcode (Camera)</span>
                 </button>
-              </section>
+                <button type="button" id="pos-launcher-search-btn" class="btn-outline pos-launch-cta">
+                  <span>USB Scanner / Product Search</span>
+                </button>
+              </div>
+              <div id="pos-launcher-draft-pill" class="pos-draft-resume-bar hidden">
+                <span id="pos-launcher-draft-text">Draft bill in progress</span>
+                <button type="button" id="pos-launcher-resume-btn" class="btn-green btn-xs">Resume Cart &rarr;</button>
+              </div>
             </div>
-          </div>
+
+            <div class="pos-launcher-steps-preview" aria-hidden="true">
+              <div class="pos-mini-step"><span>1</span><strong>Scan Items</strong></div>
+              <div class="pos-mini-step"><span>2</span><strong>Review Cart</strong></div>
+              <div class="pos-mini-step"><span>3</span><strong>Bargain</strong></div>
+              <div class="pos-mini-step"><span>4</span><strong>UPI / Cash</strong></div>
+              <div class="pos-mini-step"><span>5</span><strong>Instant Bill</strong></div>
+            </div>
+          </section>
+
+          <div class="kpi-grid kpi-grid-3" id="pos-launcher-kpis"></div>
+
+          <section class="erp-card" style="margin-top:16px;">
+            <div class="card-header compact">
+              <h2 class="card-title-upper">TODAY'S COUNTER BILLS</h2>
+              <button type="button" class="link-btn" data-jump-tab="sales">View All Sales &rarr;</button>
+            </div>
+            <div class="table-scroll">
+              <table class="erp-table">
+                <thead>
+                  <tr>
+                    <th>Time</th>
+                    <th>Bill No</th>
+                    <th>Customer</th>
+                    <th>Payment</th>
+                    <th>Total</th>
+                  </tr>
+                </thead>
+                <tbody id="pos-launcher-recent-body">
+                  <tr><td colspan="5" class="empty-cell">No bills created today yet. Tap "Scan Barcode" above to start selling!</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
         </section>
 
         <!-- =============================================================== -->
@@ -1731,9 +1665,281 @@
     </div>
   </div>
 
+  <!-- ===================================================================== -->
+  <!-- BLURRED STEP-BY-STEP POS SELLING WIZARD OVERLAY                       -->
+  <!-- Scene Flow: 1. Scan -> 2. Cart -> 3. Bargain -> 4. Payment -> 5. Bill -->
+  <!-- ===================================================================== -->
+  <div id="pos-wizard-backdrop" class="pos-wizard-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pos-wizard-title">
+    <div class="pos-wizard-sheet">
+      <!-- Top Bar -->
+      <header class="pos-wiz-header">
+        <div class="pos-wiz-title-wrap">
+          <div class="pos-wiz-icon-pill" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
+              <path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
+              <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path>
+              <path d="M7 21H5a2 2 0 0 1-2-2v-2"></path>
+              <path d="M7 12h10"></path>
+            </svg>
+          </div>
+          <div style="min-width:0;">
+            <h2 id="pos-wizard-title" class="pos-wiz-title">Quick Billing</h2>
+            <div id="pos-wizard-sub" class="pos-wiz-sub">Scan &bull; Cart &bull; Bargain &bull; Pay &bull; Bill</div>
+          </div>
+        </div>
+        <div class="pos-wiz-header-actions">
+          <button type="button" id="pos-sound-toggle-btn" class="pos-wiz-chip-btn" title="Toggle Scanner Beep">Beep: ON</button>
+          <button type="button" id="pos-wizard-close-btn" class="modal-close-btn" aria-label="Close Billing">&times;</button>
+        </div>
+      </header>
+
+      <!-- 5-Step Interactive Progress Strip -->
+      <nav id="pos-wiz-stepper" class="pos-wiz-stepper" aria-label="Billing steps">
+        <button type="button" class="pos-step-pill active" data-pos-step="1">
+          <span class="pos-step-num">1</span>
+          <span class="pos-step-label">Scan</span>
+        </button>
+        <button type="button" class="pos-step-pill" data-pos-step="2">
+          <span class="pos-step-num">2</span>
+          <span class="pos-step-label">Cart</span>
+        </button>
+        <button type="button" class="pos-step-pill" data-pos-step="3">
+          <span class="pos-step-num">3</span>
+          <span class="pos-step-label">Bargain</span>
+        </button>
+        <button type="button" class="pos-step-pill" data-pos-step="4">
+          <span class="pos-step-num">4</span>
+          <span class="pos-step-label">Payment</span>
+        </button>
+        <button type="button" class="pos-step-pill" data-pos-step="5">
+          <span class="pos-step-num">5</span>
+          <span class="pos-step-label">Bill</span>
+        </button>
+      </nav>
+
+      <!-- Scrollable Scene Body -->
+      <div class="pos-wiz-body" id="pos-wiz-body">
+        <!-- =============================================================== -->
+        <!-- STEP 1: SCAN BARCODE / ADD ITEMS                                -->
+        <!-- =============================================================== -->
+        <div id="pos-scene-1" class="pos-scene active">
+          <!-- Primary Camera Scan Action Banner -->
+          <div class="pos-scan-hero-bar">
+            <button type="button" id="pos-camera-toggle-btn" class="pos-cam-launch-btn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                <circle cx="12" cy="13" r="4"></circle>
+              </svg>
+              <span id="pos-camera-toggle-label">Start Camera Barcode Scan</span>
+            </button>
+          </div>
+
+          <!-- Live Camera Viewport (Hidden until started) -->
+          <div id="pos-camera-card" class="pos-camera-card hidden">
+            <div class="scanner-camera-head" style="margin-bottom:8px;">
+              <div>
+                <strong>Live Camera Barcode Scanner</strong>
+                <div id="pos-camera-status" class="scanner-status-text">Point camera at product barcode to add automatically.</div>
+              </div>
+              <button type="button" id="pos-camera-stop-btn" class="btn-outline btn-xs">Stop Camera</button>
+            </div>
+            <div id="pos-camera-viewport-wrap" class="camera-viewport-wrap">
+              <video id="pos-camera-video" playsinline muted></video>
+              <div id="pos-camera-html5-region" class="camera-html5-region" hidden></div>
+              <div class="camera-scan-reticle" aria-hidden="true">
+                <span class="reticle-corner tl"></span>
+                <span class="reticle-corner tr"></span>
+                <span class="reticle-corner bl"></span>
+                <span class="reticle-corner br"></span>
+                <span class="reticle-laser"></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Last Scanned Feedback Strip -->
+          <div id="pos-last-scan-banner" class="pos-last-scan-banner hidden"></div>
+
+          <!-- USB / Bluetooth Barcode Gun & Search Input -->
+          <div class="pos-scan-input-bar">
+            <div class="pos-scan-input-wrap">
+              <svg class="pos-scan-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <path d="M3 5v14"></path><path d="M7 5v14"></path><path d="M11 5v14"></path><path d="M15 5v14"></path><path d="M19 5v14"></path>
+              </svg>
+              <input
+                type="text"
+                id="pos-barcode-input"
+                autocomplete="off"
+                placeholder="USB/BT Scanner or search item / SKU..."
+                aria-label="Scan barcode or search product"
+              />
+              <button type="button" id="pos-barcode-clear-btn" class="search-clear-btn hidden" aria-label="Clear search">&times;</button>
+            </div>
+            <button type="button" id="pos-barcode-add-btn" class="btn-green pos-scan-add-btn">Add</button>
+          </div>
+
+          <!-- Single-row Scrollable Categories -->
+          <div class="pos-cat-strip-wrap">
+            <div id="pos-catalog-count" class="selector-micro-label">AVAILABLE ITEMS</div>
+            <div class="pos-cat-strip" id="pos-category-pills"></div>
+          </div>
+
+          <!-- Compact Tappable Catalog Grid -->
+          <div id="pos-catalog-grid" class="pos-catalog-grid pos-wiz-catalog-grid">
+            <div class="empty-mini">Loading shop catalog...</div>
+          </div>
+        </div>
+
+        <!-- =============================================================== -->
+        <!-- STEP 2: REVIEW CART & CUSTOMER                                  -->
+        <!-- =============================================================== -->
+        <div id="pos-scene-2" class="pos-scene">
+          <div class="pos-scene-top-row">
+            <div>
+              <h3 class="pos-scene-heading">Your Cart <span id="pos-cart-count-pill" class="status-pill status-completed">0 items</span></h3>
+              <p class="pos-scene-sub">Adjust quantities, add more items, or select a customer.</p>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <button type="button" id="pos-cart-add-more-btn" class="btn-outline btn-xs">+ Scan More</button>
+              <button type="button" id="pos-clear-cart-btn" class="link-btn" style="color:var(--danger-text);">Clear</button>
+            </div>
+          </div>
+
+          <!-- Cart Items List -->
+          <div id="pos-cart-items" class="pos-cart-items pos-wiz-cart-list"></div>
+
+          <!-- Customer Picker -->
+          <div class="pos-wiz-section-card">
+            <div class="pos-customer-bar">
+              <div style="flex:1;min-width:0;">
+                <label for="pos-customer-select" class="selector-micro-label" style="display:block;margin-bottom:5px;">CUSTOMER (OPTIONAL)</label>
+                <select id="pos-customer-select" class="erp-select" style="width:100%;">
+                  <option value="">Walk-in Customer</option>
+                </select>
+              </div>
+              <button type="button" id="pos-quick-customer-toggle" class="btn-outline btn-xs" style="height:40px;align-self:flex-end;">+ New</button>
+            </div>
+
+            <div id="pos-quick-customer-form" class="pos-quick-cust-box hidden" style="margin-top:10px;">
+              <div class="form-grid-2">
+                <input type="text" id="pos-new-cust-name" class="erp-input-sm" maxlength="100" placeholder="Customer Name *" />
+                <input type="tel" id="pos-new-cust-mobile" class="erp-input-sm" maxlength="20" placeholder="10-digit Mobile *" />
+              </div>
+              <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
+                <button type="button" id="pos-new-cust-cancel" class="btn-outline btn-xs">Cancel</button>
+                <button type="button" id="pos-new-cust-save" class="btn-green btn-xs">Save Customer</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Quick Cart Subtotal Card -->
+          <div id="pos-cart-mini-totals" class="pos-totals-box"></div>
+        </div>
+
+        <!-- =============================================================== -->
+        <!-- STEP 3: BARGAIN / DISCOUNT                                      -->
+        <!-- =============================================================== -->
+        <div id="pos-scene-3" class="pos-scene">
+          <div class="pos-scene-top-row">
+            <div>
+              <h3 class="pos-scene-heading">Bargain &amp; Final Price</h3>
+              <p class="pos-scene-sub">Give quick discount or enter the agreed final amount directly.</p>
+            </div>
+            <span id="pos-discount-limit-hint" class="status-pill status-neutral"></span>
+          </div>
+
+          <!-- Bargain Hero Price Card -->
+          <div id="pos-bargain-hero" class="pos-bargain-hero"></div>
+
+          <!-- Quick Bargain Chips -->
+          <div class="pos-wiz-section-card">
+            <div class="selector-micro-label" style="margin-bottom:8px;">QUICK BARGAIN DISCOUNT</div>
+            <div id="pos-bargain-chips" class="pos-bargain-chips"></div>
+
+            <!-- Dual Easy Inputs: Discount OR Final Agreed Price -->
+            <div class="pos-bargain-inputs-grid">
+              <div class="form-field">
+                <label for="pos-discount-input">Discount Amount (&#8377;)</label>
+                <input type="number" id="pos-discount-input" class="erp-input-sm mono" min="0" step="1" placeholder="0" />
+              </div>
+              <div class="form-field">
+                <label for="pos-final-price-input">Or Final Agreed Price (&#8377;)</label>
+                <input type="number" id="pos-final-price-input" class="erp-input-sm mono" min="0" step="1" placeholder="Enter final ₹" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Detailed Totals & GST Breakdown -->
+          <div id="pos-totals-box" class="pos-totals-box"></div>
+        </div>
+
+        <!-- =============================================================== -->
+        <!-- STEP 4: PAYMENT MODE (UPI / CASH) & PROCEED                     -->
+        <!-- =============================================================== -->
+        <div id="pos-scene-4" class="pos-scene">
+          <div id="pos-pay-summary-banner" class="pos-pay-summary-banner"></div>
+
+          <div class="selector-micro-label" style="margin:12px 0 8px;">SELECT PAYMENT METHOD</div>
+          <div class="pos-pay-cards-grid" id="pos-payment-tabs">
+            <button type="button" class="pos-pay-mode-card active" data-pay-method="CASH">
+              <div class="pos-pay-mode-icon cash" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="2" y="6" width="20" height="12" rx="2"></rect>
+                  <circle cx="12" cy="12" r="2.5"></circle>
+                  <path d="M6 12h.01M18 12h.01"></path>
+                </svg>
+              </div>
+              <div class="pos-pay-mode-title">Cash Payment</div>
+              <div class="pos-pay-mode-desc">Collect cash at counter</div>
+            </button>
+
+            <button type="button" class="pos-pay-mode-card" data-pay-method="QR">
+              <div class="pos-pay-mode-icon upi" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+                  <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+                  <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+                  <path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 19h2"></path>
+                </svg>
+              </div>
+              <div class="pos-pay-mode-title">UPI / QR Code</div>
+              <div class="pos-pay-mode-desc">Customer scans Shop QR</div>
+            </button>
+          </div>
+
+          <!-- Cash Tender / Change Return Helper (Shown when CASH selected) -->
+          <div id="pos-cash-tender-panel" class="pos-wiz-section-card" style="margin-top:12px;">
+            <div class="selector-micro-label" style="margin-bottom:8px;">CASH RECEIVED (OPTIONAL CHANGE CALCULATOR)</div>
+            <div id="pos-cash-quick-chips" class="pos-bargain-chips" style="margin-bottom:10px;"></div>
+            <div class="pos-cash-calc-row">
+              <input type="number" id="pos-cash-received-input" class="erp-input-sm mono" min="0" step="1" placeholder="Cash received ₹" />
+              <div id="pos-cash-change-badge" class="pos-cash-change-badge">Exact Cash</div>
+            </div>
+          </div>
+
+          <!-- Shop Customer UPI QR Display (Shown when QR selected) -->
+          <div id="pos-upi-qr-panel" class="pos-upi-qr-panel hidden" style="margin-top:12px;"></div>
+        </div>
+
+        <!-- =============================================================== -->
+        <!-- STEP 5: GENERATED BILL / RECEIPT                                -->
+        <!-- =============================================================== -->
+        <div id="pos-scene-5" class="pos-scene">
+          <div id="pos-bill-scene-body"></div>
+        </div>
+      </div>
+
+      <!-- Sticky Bottom Wizard Footer (Always visible without scrolling!) -->
+      <footer id="pos-wiz-footer" class="pos-wiz-footer">
+        <div id="pos-wiz-footer-left" class="pos-wiz-footer-left"></div>
+        <div id="pos-wiz-footer-right" class="pos-wiz-footer-right"></div>
+      </footer>
+    </div>
+  </div>
+
   <!-- Dedicated Print Root (Only visible in @media print for Barcode Labels) -->
   <div id="print-only-root" aria-hidden="true"></div>
 
-  <script type="module" src="./app.js?v=20261207-1"></script>
+  <script type="module" src="./app.js?v=20261207-2"></script>
 </body>
 </html>
