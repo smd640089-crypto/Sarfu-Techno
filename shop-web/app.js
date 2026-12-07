@@ -77,12 +77,26 @@ googleProvider.setCustomParameters({ prompt: "select_account" });
 const THEME_STORAGE_KEY = "my_merchant_shopweb_theme";
 const SUPPORT_EMAIL = "smd640089@gmail.com";
 
+const AUTH_ROLE_STORAGE_KEY = "my_merchant_web_auth_role";
+
 // ============================================================================
 // APPLICATION STATE
 // ============================================================================
 const state = {
   user: null,
   authIntent: "login",
+  authRole: (function () {
+    try {
+      return sessionStorage.getItem(AUTH_ROLE_STORAGE_KEY) === "STAFF" ? "STAFF" : "OWNER";
+    } catch {
+      return "OWNER";
+    }
+  })(),
+  sessionRole: "OWNER",
+  activeStaffMember: null,
+  lockMode: null,
+  lockShowRenewal: false,
+  lockClockTimer: null,
   ownedShops: [],
   activeShop: null,
   appConfig: null,
@@ -118,6 +132,17 @@ const state = {
   subReceiptFileName: "",
   subSubmitting: false,
   lastGeneratedInvite: null,
+  posSearch: "",
+  posCategory: "ALL",
+  posCart: [],
+  posCustomerId: "",
+  posDiscountInr: 0,
+  posPaymentMethod: "CASH",
+  posSoundEnabled: true,
+  posCameraActive: false,
+  posSubmitting: false,
+  lastPosScanCode: "",
+  lastPosScanAt: 0,
   unsubs: [],
   lazyListenersAttached: new Set(),
 };
@@ -262,6 +287,12 @@ function clearSubscriptions() {
   });
   state.unsubs = [];
   state.lazyListenersAttached.clear();
+  if (state.lockClockTimer) {
+    clearInterval(state.lockClockTimer);
+    state.lockClockTimer = null;
+  }
+  state.lockMode = null;
+  state.lockShowRenewal = false;
 }
 
 // ============================================================================
@@ -313,13 +344,97 @@ async function copyTextToClipboard(text, successMsg = "Copied to clipboard") {
 }
 
 // ============================================================================
-// AUTHENTICATION & FIRST-TIME SHOP CREATION FLOW
+// AUTHENTICATION, ROLE SWITCHING, STAFF ACTIVATION & ONBOARDING
 // ============================================================================
 function showScreen(mode) {
-  $("auth-screen").classList.toggle("hidden", mode !== "auth");
-  $("create-shop-screen").classList.toggle("hidden", mode !== "create-shop");
-  $("blocked-screen").classList.toggle("hidden", mode !== "blocked");
-  $("dashboard-shell").classList.toggle("hidden", mode !== "dashboard");
+  $("auth-screen")?.classList.toggle("hidden", mode !== "auth");
+  $("create-shop-screen")?.classList.toggle("hidden", mode !== "create-shop");
+  $("staff-activation-screen")?.classList.toggle("hidden", mode !== "staff-activation");
+  $("access-lock-screen")?.classList.toggle("hidden", mode !== "lock");
+  $("blocked-screen")?.classList.toggle("hidden", mode !== "blocked");
+  $("dashboard-shell")?.classList.toggle("hidden", mode !== "dashboard");
+}
+
+function setAuthRoleMode(role) {
+  const next = role === "STAFF" ? "STAFF" : "OWNER";
+  state.authRole = next;
+  try {
+    sessionStorage.setItem(AUTH_ROLE_STORAGE_KEY, next);
+  } catch {
+    // ignore storage errors
+  }
+
+  const tabs = $("auth-role-tabs");
+  if (tabs) {
+    tabs.querySelectorAll("[data-auth-role]").forEach((btn) => {
+      const isSelected = btn.dataset.authRole === next;
+      btn.classList.toggle("active", isSelected);
+      btn.setAttribute("aria-selected", isSelected ? "true" : "false");
+    });
+  }
+
+  const eyebrow = $("auth-role-eyebrow");
+  const desc = $("auth-role-desc");
+  const loginLbl = $("owner-signin-label");
+  const createWrap = $("owner-create-shop-wrap");
+  if (next === "STAFF") {
+    if (eyebrow) eyebrow.textContent = "COUNTER STAFF POS PORTAL";
+    if (desc) {
+      desc.textContent =
+        "Sign in with your Staff Google account to open the Live Barcode POS billing counter, view your sales history, and manage customer bills.";
+    }
+    if (loginLbl) loginLbl.textContent = "Counter Staff Login";
+    if (createWrap) createWrap.classList.add("hidden");
+  } else {
+    if (eyebrow) eyebrow.textContent = "OWNER & STAFF WEB PORTAL";
+    if (desc) {
+      desc.textContent =
+        "Sign in with your Shop Owner Google account to access live POS billing, sales analytics, stock inventory, staff performance, and business reports in real time.";
+    }
+    if (loginLbl) loginLbl.textContent = "Shop Owner Login";
+    if (createWrap) createWrap.classList.remove("hidden");
+  }
+}
+
+function applyRoleUiVisibility() {
+  const isStaff = state.sessionRole === "STAFF";
+  const roleKey = isStaff ? "STAFF" : "OWNER";
+
+  document.querySelectorAll(".nav-link[data-roles]").forEach((btn) => {
+    const allowed = String(btn.dataset.roles || "OWNER")
+      .split(",")
+      .map((s) => s.trim().toUpperCase());
+    btn.classList.toggle("hidden", !allowed.includes(roleKey));
+  });
+
+  document.querySelectorAll(".owner-only-el").forEach((el) => {
+    el.classList.toggle("hidden", isStaff);
+  });
+  document.querySelectorAll(".staff-only-el").forEach((el) => {
+    el.classList.toggle("hidden", !isStaff);
+  });
+
+  const navSalesLbl = $("nav-sales-label");
+  if (navSalesLbl) navSalesLbl.textContent = isStaff ? "My Sales" : "Sales History";
+
+  const salesHeading = $("sales-tab-heading");
+  const salesSub = $("sales-tab-sub");
+  if (salesHeading) salesHeading.textContent = isStaff ? "My Sales History" : "Sales History";
+  if (salesSub) {
+    salesSub.textContent = isStaff
+      ? "Bills generated by your counter with instant thermal receipt printing."
+      : "Live bills across Owner and Staff counters with instant UPI/Cash breakdown.";
+  }
+
+  const roleBadge = $("owner-role-badge-label");
+  if (roleBadge) roleBadge.textContent = isStaff ? "Counter Staff" : "Owner";
+
+  const searchInput = $("global-search-input");
+  if (searchInput) {
+    searchInput.placeholder = isStaff
+      ? "Search products, barcodes, my bills..."
+      : "Search bills, products, customers, staff...";
+  }
 }
 
 function showAuthError(message, code = "") {
@@ -339,7 +454,8 @@ function setAuthButtonsBusy(busy, intent = "login") {
   const createLbl = $("owner-create-shop-label");
   if (loginBtn) loginBtn.disabled = busy;
   if (createBtn) createBtn.disabled = busy;
-  if (loginLbl) loginLbl.textContent = busy && intent === "login" ? "Signing in..." : "Shop Owner Login";
+  const defaultLoginText = state.authRole === "STAFF" ? "Counter Staff Login" : "Shop Owner Login";
+  if (loginLbl) loginLbl.textContent = busy && intent === "login" ? "Signing in..." : defaultLoginText;
   if (createLbl) createLbl.textContent = busy && intent === "create" ? "Continuing with Google..." : "Create New Shop Account";
 }
 
@@ -355,6 +471,9 @@ async function handleOwnerSignIn(intent = "login") {
   consentBox?.classList.remove("error");
   consentErr?.classList.add("hidden");
 
+  if (intent === "create") {
+    setAuthRoleMode("OWNER");
+  }
   state.authIntent = intent;
   $("auth-error-box").classList.add("hidden");
   $("unauthorized-domain-box").classList.add("hidden");
@@ -377,14 +496,166 @@ async function handleOwnerSignIn(intent = "login") {
 }
 
 async function handleSignOut() {
+  await stopPosCameraScanner();
   await stopCameraBarcodeScanner();
   clearSubscriptions();
   state.ownedShops = [];
   state.activeShop = null;
+  state.activeStaffMember = null;
+  state.sessionRole = "OWNER";
+  state.subscription = null;
+  state.subscriptionRequests = [];
   state.staffInvites = [];
+  state.posCart = [];
+  state.posCustomerId = "";
+  state.posDiscountInr = 0;
   state.barcodeQueue.clear();
   await signOut(auth);
   showScreen("auth");
+}
+
+function openStaffActivationScreen(user) {
+  $("staff-act-error-box")?.classList.add("hidden");
+  const emailEl = $("staff-act-email");
+  if (emailEl) emailEl.textContent = user?.email || user?.uid || "";
+  const input = $("staff-invite-code-input");
+  if (input) input.value = "";
+  showScreen("staff-activation");
+  setTimeout(() => input?.focus(), 60);
+}
+
+async function launchStaffSession(user, memberDoc) {
+  const shopSnap = await getDoc(doc(db, "shops", memberDoc.shopId));
+  if (!shopSnap.exists()) {
+    $("blocked-title").textContent = "Shop Not Found";
+    $("blocked-message").textContent =
+      "The shop linked to your staff account could not be found. Please contact your Shop Owner.";
+    showScreen("blocked");
+    return;
+  }
+  const shopDoc = { id: shopSnap.id, ...shopSnap.data() };
+  state.sessionRole = "STAFF";
+  state.activeStaffMember = memberDoc;
+  state.ownedShops = [shopDoc];
+  state.posCart = [];
+  state.posCustomerId = "";
+  state.posDiscountInr = 0;
+  state.activeTab = "pos";
+  populateHeaderProfile(user, getStaffName(memberDoc));
+  applyRoleUiVisibility();
+  showScreen("dashboard");
+  attachStaffListeners(shopDoc, memberDoc);
+  switchTab("pos");
+}
+
+async function handleStaffActivationSubmit(e) {
+  e.preventDefault();
+  const user = state.user;
+  if (!user) return;
+
+  const errBox = $("staff-act-error-box");
+  const showErr = (msg) => {
+    if (errBox) {
+      errBox.textContent = msg;
+      errBox.classList.remove("hidden");
+    }
+  };
+  errBox?.classList.add("hidden");
+
+  const code = String($("staff-invite-code-input")?.value || "").trim().toUpperCase();
+  if (code.length < 6 || code.length > 24) {
+    showErr("Please enter the valid Staff Invite Code shared by your Shop Owner (6–24 characters).");
+    return;
+  }
+
+  const userEmail = String(user.email || "").trim().toLowerCase();
+  if (!userEmail) {
+    showErr("Your Google account does not have a verified email address.");
+    return;
+  }
+
+  const submitBtn = $("staff-activate-submit-btn");
+  const submitLbl = $("staff-activate-submit-label");
+  if (submitBtn) submitBtn.disabled = true;
+  if (submitLbl) submitLbl.textContent = "Verifying Invite Code...";
+
+  try {
+    let inviteSnap;
+    try {
+      inviteSnap = await getDoc(doc(db, "staffInvites", code));
+    } catch (permErr) {
+      if (permErr?.code === "permission-denied") {
+        showErr(
+          `Access denied for code "${code}". Make sure the code is spelled correctly and matches your Google email (${userEmail}).`
+        );
+        return;
+      }
+      throw permErr;
+    }
+
+    if (!inviteSnap.exists()) {
+      showErr(`Invite code "${code}" was not found. Please check with your Shop Owner.`);
+      return;
+    }
+
+    const invite = inviteSnap.data();
+    const inviteStatus = String(invite.status || "").toUpperCase();
+    if (inviteStatus !== "PENDING") {
+      showErr(`This invite code is already ${inviteStatus.toLowerCase()}. Ask your Shop Owner for a new invite code.`);
+      return;
+    }
+    const inviteEmail = String(invite.staffEmail || "").trim().toLowerCase();
+    if (inviteEmail !== userEmail) {
+      showErr(`This invite was issued for ${inviteEmail}, but you are signed in as ${userEmail}.`);
+      return;
+    }
+
+    const shopId = String(invite.shopId || "").trim();
+    const ownerUid = String(invite.ownerUid || "").trim();
+    const memberId = `${shopId}_${user.uid}`;
+    const staffName = String(invite.staffName || user.displayName || "Counter Staff").trim().slice(0, 80);
+    const rawMobile = String(invite.staffMobile || "0000000000").trim();
+    const staffMobile = rawMobile.length >= 8 ? rawMobile.slice(0, 20) : "0000000000";
+
+    const memberPayload = {
+      shopId,
+      ownerUid,
+      memberUids: [ownerUid, user.uid],
+      staffUid: user.uid,
+      staffCode: String(invite.staffCode || `STF-${randomDigits(4)}`).slice(0, 32),
+      inviteCode: invite.inviteCode,
+      staffName,
+      staffMobile,
+      staffEmail: inviteEmail.slice(0, 160),
+      role: "STAFF",
+      canSell: true,
+      canApplyDiscount: true,
+      canManageStock: false,
+      canViewReports: false,
+      active: true,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    if (invite.photoBase64) {
+      memberPayload.photoBase64 = invite.photoBase64;
+    }
+
+    await setDoc(doc(db, "shopMembers", memberId), memberPayload);
+    await updateDoc(doc(db, "staffInvites", invite.inviteCode), {
+      status: "ACCEPTED",
+      acceptedUid: user.uid,
+      updatedAt: serverTimestamp(),
+    });
+
+    showToast(`Welcome ${staffName}! Counter POS activated for ${invite.shopName || "your shop"}.`);
+    await launchStaffSession(user, { id: memberId, ...memberPayload });
+  } catch (err) {
+    console.error("Staff activation failed:", err);
+    showErr(err?.message || "Could not activate invite code. Please check with your Shop Owner.");
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
+    if (submitLbl) submitLbl.textContent = "Activate Staff Counter";
+  }
 }
 
 // Handle redirect sign-in results gracefully
@@ -397,14 +668,42 @@ onAuthStateChanged(auth, async (user) => {
   setAuthButtonsBusy(false);
 
   if (!user) {
+    await stopPosCameraScanner();
     clearSubscriptions();
     showScreen("auth");
     return;
   }
 
   try {
-    // Query using memberUids (matches zero-trust Firestore rules for EVERY shop owner)
-    // and strictly verify ownerUid === user.uid so non-owner staff cannot enter Owner Dashboard.
+    // 1. Check existing Staff memberships for this user
+    let staffDocs = [];
+    try {
+      const staffSnap = await getDocs(
+        query(collection(db, "shopMembers"), where("staffUid", "==", user.uid))
+      );
+      staffDocs = staffSnap.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .filter((m) => String(m.role || "STAFF").toUpperCase() !== "OWNER");
+      staffDocs.sort((a, b) => {
+        const activeDiff = (isStaffActive(b) ? 1 : 0) - (isStaffActive(a) ? 1 : 0);
+        if (activeDiff !== 0) return activeDiff;
+        return toMillis(b.updatedAt || b.createdAt) - toMillis(a.updatedAt || a.createdAt);
+      });
+    } catch {
+      staffDocs = [];
+    }
+
+    // 2. If user explicitly chose Counter Staff login
+    if (state.authRole === "STAFF") {
+      if (staffDocs.length > 0) {
+        await launchStaffSession(user, staffDocs[0]);
+        return;
+      }
+      openStaffActivationScreen(user);
+      return;
+    }
+
+    // 3. Shop Owner login path: query owned shops
     const memberShopsQuery = query(
       collection(db, "shops"),
       where("memberUids", "array-contains", user.uid)
@@ -414,33 +713,23 @@ onAuthStateChanged(auth, async (user) => {
     const ownedShops = allMemberShops.filter((s) => s.ownerUid === user.uid);
 
     if (ownedShops.length === 0) {
-      // Check if user is a staff member of another shop (blocked from Owner Web Dashboard)
-      const staffOnlyShopMember = allMemberShops.some((s) => s.ownerUid !== user.uid);
-      let isStaffAccount = staffOnlyShopMember;
-      if (!isStaffAccount) {
-        try {
-          const staffCheckSnap = await getDocs(
-            query(collection(db, "shopMembers"), where("staffUid", "==", user.uid))
-          );
-          isStaffAccount = staffCheckSnap.docs.some((d) => {
-            const data = d.data();
-            return String(data.role || "STAFF").toUpperCase() !== "OWNER";
-          });
-        } catch {
-          // ignore if no staff docs
-        }
+      // Auto-route registered Staff accounts straight into Staff POS mode seamlessly
+      if (staffDocs.length > 0 && state.authIntent !== "create") {
+        showToast("Signed in to Counter Staff POS portal.");
+        await launchStaffSession(user, staffDocs[0]);
+        return;
       }
 
-      if (isStaffAccount) {
-        $("blocked-title").textContent = "Shop Owner Account Required";
+      if (staffDocs.length > 0 && state.authIntent === "create") {
+        $("blocked-title").textContent = "Registered Staff Account";
         $("blocked-message").textContent =
           (user.email || "This account") +
-          " is registered as a Staff account. Staff members cannot access the Owner Web Dashboard. Please sign in with your Shop Owner Google account.";
+          " is already linked as a Counter Staff account. Switch to Counter Staff Login to bill, or sign in with a separate Google account to create a new shop.";
         showScreen("blocked");
         return;
       }
 
-      // First-time Shop Owner with no shop yet -> Show Create New Shop onboarding!
+      // First-time Shop Owner with no shop yet -> Show Create New Shop onboarding
       openCreateShopOnboarding(user);
       return;
     }
@@ -449,15 +738,22 @@ onAuthStateChanged(auth, async (user) => {
       showToast("Welcome back! Opening your existing shop dashboard.");
     }
     state.authIntent = "login";
+    state.sessionRole = "OWNER";
+    state.activeStaffMember = null;
     state.ownedShops = ownedShops;
+    state.posCart = [];
+    state.posCustomerId = "";
+    state.posDiscountInr = 0;
     const urlShopId = getRequestedShopIdFromUrl();
     const matched = ownedShops.find((s) => (s.shopId || s.id) === urlShopId) || ownedShops[0];
     populateHeaderProfile(user);
     populateShopSelector(ownedShops, matched.shopId || matched.id);
+    applyRoleUiVisibility();
     showScreen("dashboard");
     attachShopListeners(matched);
+    switchTab("dashboard");
   } catch (err) {
-    console.error("Failed to load owned shops:", err);
+    console.error("Failed to load shop session:", err);
     $("blocked-title").textContent = "Could Not Load Shop Data";
     $("blocked-message").textContent = err?.message || "Permission denied or network error.";
     showScreen("blocked");
@@ -620,10 +916,14 @@ async function handleCreateNewShop(e) {
     const createdShop = { id: shopId, ...shopPayload };
     state.ownedShops = [createdShop];
     state.authIntent = "login";
+    state.sessionRole = "OWNER";
+    state.activeStaffMember = null;
     populateHeaderProfile(user);
     populateShopSelector(state.ownedShops, shopId);
+    applyRoleUiVisibility();
     showScreen("dashboard");
     attachShopListeners(createdShop);
+    switchTab("dashboard");
     showToast(`Shop "${shopName}" created! Welcome to My Merchant.`);
 
     // Fire non-blocking live alert to Admin Gmail / Webhook relay
@@ -650,8 +950,11 @@ async function handleCreateNewShop(e) {
   }
 }
 
-function populateHeaderProfile(user) {
-  const displayName = user.displayName || (user.email ? user.email.split("@")[0] : "Owner");
+function populateHeaderProfile(user, nameOverride = "") {
+  const displayName =
+    String(nameOverride || "").trim() ||
+    user.displayName ||
+    (user.email ? user.email.split("@")[0] : "Owner");
   $("owner-name-label").textContent = displayName;
   $("dropdown-owner-name").textContent = displayName;
   $("dropdown-owner-email").textContent = user.email || "";
@@ -742,7 +1045,8 @@ function ensureLazyListener(key) {
             const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
             list.sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
             state.subscriptionRequests = list;
-            if (state.activeTab === "subscription") renderSubscriptionTab();
+            if (state.lockMode === "OWNER_SUB") renderAccessLockScreen();
+            else if (state.activeTab === "subscription") renderSubscriptionTab();
           },
           () => {}
         )
@@ -773,7 +1077,11 @@ function ensureLazyListener(key) {
 }
 
 function ensureListenersForTab(tabName) {
+  if (state.sessionRole === "STAFF") return;
   switch (tabName) {
+    case "pos":
+      ensureLazyListener("customers");
+      break;
     case "purchase":
       ensureLazyListener("purchases");
       ensureLazyListener("suppliers");
@@ -797,41 +1105,74 @@ function ensureListenersForTab(tabName) {
   }
 }
 
+function startLockExpiryClock() {
+  if (state.lockClockTimer) clearInterval(state.lockClockTimer);
+  state.lockClockTimer = setInterval(() => {
+    if (state.user && state.activeShop) {
+      evaluateLiveAccessGate();
+    }
+  }, 60000);
+}
+
+function attachLiveGlobalGateListeners(shopId) {
+  // Real-time AppConfig listener (Admin Maintenance Mode, UPI QR, Plan Prices)
+  state.unsubs.push(
+    onSnapshot(
+      doc(db, "appConfig", APP_CONFIG_DOC_ID),
+      (snap) => {
+        state.appConfig = snap.exists() ? snap.data() : null;
+        evaluateLiveAccessGate();
+        if (state.lockMode === "MAINTENANCE" || state.lockMode === "OWNER_SUB") {
+          renderAccessLockScreen();
+        } else if (state.activeTab === "subscription") {
+          renderSubscriptionTab();
+        }
+      },
+      (err) => console.warn("AppConfig listener error:", err?.message)
+    )
+  );
+
+  // Real-time Subscription listener (Admin Suspend / Activate / Expiry Sync)
+  state.unsubs.push(
+    onSnapshot(
+      doc(db, "subscriptions", shopId),
+      (snap) => {
+        state.subscription = snap.exists() ? { id: snap.id, ...snap.data() } : null;
+        evaluateLiveAccessGate();
+        if (state.lockMode === "OWNER_SUB" || state.lockMode === "STAFF_SHOP_PAUSED") {
+          renderAccessLockScreen();
+        } else if (state.activeTab === "subscription") {
+          renderSubscriptionTab();
+        }
+      },
+      (err) => console.warn("Subscription listener error:", err?.message)
+    )
+  );
+
+  startLockExpiryClock();
+}
+
 function attachShopListeners(shopDoc) {
   clearSubscriptions();
   state.lazyListenersAttached.clear();
   const shopId = shopDoc.shopId || shopDoc.id;
   state.activeShop = shopDoc;
+  state.subscription = null;
 
   // Live Shop doc
   state.unsubs.push(
     onSnapshot(doc(db, "shops", shopId), (snap) => {
       if (snap.exists()) {
         state.activeShop = { id: snap.id, ...snap.data() };
+        evaluateLiveAccessGate();
         renderActiveView();
       }
     })
   );
 
-  // One-time cached read for AppConfig (avoids permanent live listener on static billing config)
-  getDoc(doc(db, "appConfig", APP_CONFIG_DOC_ID))
-    .then((snap) => {
-      if (snap.exists()) {
-        state.appConfig = snap.data();
-        if (state.activeTab === "subscription") renderSubscriptionTab();
-      }
-    })
-    .catch(() => {});
+  attachLiveGlobalGateListeners(shopId);
 
-  // Live Subscription doc
-  state.unsubs.push(
-    onSnapshot(doc(db, "subscriptions", shopId), (snap) => {
-      state.subscription = snap.exists() ? { id: snap.id, ...snap.data() } : null;
-      if (state.activeTab === "subscription") renderSubscriptionTab();
-    })
-  );
-
-  // Core collections required on initial Dashboard / Inventory / Sales view
+  // Core collections required on initial Dashboard / POS / Inventory / Sales view
   watchShopCollection("sales", "sales", "createdAt");
   watchShopCollection("saleItems", "saleItems", null);
   watchShopCollection("products", "products", "createdAt");
@@ -842,20 +1183,340 @@ function attachShopListeners(shopDoc) {
   ensureListenersForTab(state.activeTab);
 }
 
+function attachStaffListeners(shopDoc, memberDoc) {
+  clearSubscriptions();
+  state.lazyListenersAttached.clear();
+  const shopId = shopDoc.shopId || shopDoc.id;
+  const uid = state.user.uid;
+  state.activeShop = shopDoc;
+  state.activeStaffMember = memberDoc;
+  state.subscription = null;
+  state.sales = [];
+  state.saleItems = [];
+  state.products = [];
+  state.variants = [];
+  state.customers = [];
+
+  // Live Shop doc (watches staffEnabled, UPI QR, GST settings, nextInvoiceSeq)
+  state.unsubs.push(
+    onSnapshot(
+      doc(db, "shops", shopId),
+      (snap) => {
+        if (snap.exists()) {
+          state.activeShop = { id: snap.id, ...snap.data() };
+          evaluateLiveAccessGate();
+          renderActiveView();
+        }
+      },
+      (err) => console.warn("Staff shop listener error:", err?.message)
+    )
+  );
+
+  // Live Staff Member doc (watches Owner deactivating this staff member in real time)
+  state.unsubs.push(
+    onSnapshot(
+      doc(db, "shopMembers", memberDoc.id),
+      (snap) => {
+        if (!snap.exists()) {
+          state.activeStaffMember = { ...memberDoc, active: false };
+        } else {
+          state.activeStaffMember = { id: snap.id, ...snap.data() };
+        }
+        evaluateLiveAccessGate();
+        if (state.activeTab === "staff-profile") renderStaffProfileTab();
+      },
+      (err) => console.warn("Staff member listener error:", err?.message)
+    )
+  );
+
+  attachLiveGlobalGateListeners(shopId);
+
+  // Staff-scoped live queries (100% aligned with zero-trust firestore.rules)
+  const watchStaffQuery = (q, targetKey, sortField = "createdAt") => {
+    state.unsubs.push(
+      onSnapshot(
+        q,
+        (snap) => {
+          const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          if (sortField) {
+            list.sort((a, b) => toMillis(b[sortField]) - toMillis(a[sortField]));
+          }
+          state[targetKey] = list;
+          renderAllBadges();
+          renderActiveView();
+        },
+        (err) => console.warn(`Staff listener error (${targetKey}):`, err?.message)
+      )
+    );
+  };
+
+  watchStaffQuery(query(collection(db, "products"), where("shopId", "==", shopId)), "products", "createdAt");
+  watchStaffQuery(query(collection(db, "productVariants"), where("shopId", "==", shopId)), "variants", null);
+  watchStaffQuery(query(collection(db, "customers"), where("shopId", "==", shopId)), "customers", "createdAt");
+  watchStaffQuery(
+    query(collection(db, "sales"), where("shopId", "==", shopId), where("staffUserId", "==", uid)),
+    "sales",
+    "createdAt"
+  );
+  watchStaffQuery(
+    query(collection(db, "saleItems"), where("shopId", "==", shopId), where("staffUserId", "==", uid)),
+    "saleItems",
+    null
+  );
+}
+
+// ============================================================================
+// REAL-TIME ADMIN LOCK / MAINTENANCE / SUSPENDED GATE ENGINE
+// ============================================================================
+function isSubscriptionOperational(sub, now = Date.now()) {
+  if (!sub) return true;
+  const status = String(sub.status || "").toUpperCase();
+  if (status === "SUSPENDED") return false;
+  const paidExp = Number(sub.paidExpiryMillis) || 0;
+  const trialExp = Number(sub.trialExpiryMillis) || 0;
+  return paidExp > now || trialExp > now;
+}
+
+function evaluateLiveAccessGate() {
+  if (!state.user || !state.activeShop) return;
+  const now = Date.now();
+  const isStaff = state.sessionRole === "STAFF";
+  let nextLock = null;
+
+  if (state.appConfig?.maintenanceMode === true) {
+    nextLock = "MAINTENANCE";
+  } else if (isStaff && (!isStaffActive(state.activeStaffMember) || state.activeShop?.staffEnabled === false)) {
+    nextLock = "STAFF_REVOKED";
+  } else if (state.subscription && !isSubscriptionOperational(state.subscription, now)) {
+    nextLock = isStaff ? "STAFF_SHOP_PAUSED" : "OWNER_SUB";
+  }
+
+  if (nextLock) {
+    const changed = state.lockMode !== nextLock;
+    state.lockMode = nextLock;
+    if (changed) {
+      state.lockShowRenewal = false;
+      stopPosCameraScanner();
+      stopCameraBarcodeScanner();
+    }
+    if (nextLock === "OWNER_SUB") {
+      ensureLazyListener("subscriptionRequests");
+    }
+    renderAccessLockScreen();
+    showScreen("lock");
+  } else if (state.lockMode !== null) {
+    state.lockMode = null;
+    state.lockShowRenewal = false;
+    showScreen("dashboard");
+    renderActiveView();
+    showToast("Shop access is active again! Welcome back.");
+  }
+}
+
+function renderAccessLockScreen() {
+  const body = $("lock-gate-body");
+  const card = $("access-lock-card");
+  if (!body || !card) return;
+
+  const mode = state.lockMode;
+  const shop = state.activeShop || {};
+  const sub = state.subscription || {};
+  const cfg = state.appConfig || {};
+  const showRenewal = mode === "OWNER_SUB" && state.lockShowRenewal;
+  card.classList.toggle("lock-wide", showRenewal);
+
+  const supportFooterHtml = `
+    <div class="lock-secondary-actions" style="margin-top:12px;">
+      <a href="mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(`My Merchant Support — ${shop.shopName || "Shop"}`)}" class="btn-outline" style="text-decoration:none;display:inline-flex;align-items:center;gap:6px;">Email Support</a>
+      <a href="https://instagram.com/sarfu.tech" target="_blank" rel="noopener noreferrer" class="btn-outline" style="text-decoration:none;display:inline-flex;align-items:center;gap:6px;">Instagram @sarfu.tech</a>
+    </div>
+    <button type="button" id="lock-signout-btn" class="btn-outline" style="width:100%;margin-top:10px;color:var(--danger-text);border-color:var(--danger-border);">Sign Out</button>
+    <div class="auth-powered-footer" style="margin-top:14px;">
+      <span>Powered By <strong>Sarfu Tech</strong> &bull; Updates automatically when restored</span>
+    </div>
+  `;
+
+  if (mode === "MAINTENANCE") {
+    const msg = String(
+      cfg.maintenanceMessage ||
+        "My Merchant is currently undergoing scheduled maintenance. Your shop data is completely safe — access will resume automatically once complete."
+    ).trim();
+    body.innerHTML = `
+      <div class="lock-icon-circle lock-maint">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
+        </svg>
+      </div>
+      <div class="lock-status-badge maint">Maintenance Mode Active</div>
+      <h2 class="auth-title" style="font-size:1.45rem;">We'll Be Right Back</h2>
+      <div class="lock-shop-pill">${escapeHtml(shop.shopName || "My Merchant Shop")}</div>
+      <div class="lock-message-box">${escapeHtml(msg)}</div>
+      ${supportFooterHtml}
+    `;
+    $("lock-signout-btn")?.addEventListener("click", handleSignOut);
+    return;
+  }
+
+  if (mode === "STAFF_REVOKED") {
+    const staffOff = state.activeShop?.staffEnabled === false;
+    body.innerHTML = `
+      <div class="lock-icon-circle lock-warn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+        </svg>
+      </div>
+      <div class="lock-status-badge warning">Counter Access Paused</div>
+      <h2 class="auth-title" style="font-size:1.45rem;">Staff Access Deactivated</h2>
+      <div class="lock-shop-pill">${escapeHtml(shop.shopName || "Shop")}</div>
+      <div class="lock-message-box">
+        ${
+          staffOff
+            ? "Your Shop Owner has temporarily turned off multi-staff counter access for this shop. This screen will unlock automatically when re-enabled."
+            : "Your Shop Owner has paused your Counter Staff account. Please contact your Shop Owner to restore billing access."
+        }
+      </div>
+      <button type="button" id="lock-signout-btn" class="btn-google-signin" style="margin-top:8px;">Sign Out &amp; Switch Account</button>
+      <div class="auth-powered-footer" style="margin-top:14px;">
+        <span>Powered By <strong>Sarfu Tech</strong></span>
+      </div>
+    `;
+    $("lock-signout-btn")?.addEventListener("click", handleSignOut);
+    return;
+  }
+
+  if (mode === "STAFF_SHOP_PAUSED") {
+    body.innerHTML = `
+      <div class="lock-icon-circle">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="12" y1="8" x2="12" y2="12"></line>
+          <line x1="12" y1="16" x2="12.01" y2="16"></line>
+        </svg>
+      </div>
+      <div class="lock-status-badge danger">Shop Access Paused</div>
+      <h2 class="auth-title" style="font-size:1.45rem;">POS Counter Temporarily Locked</h2>
+      <div class="lock-shop-pill">${escapeHtml(shop.shopName || "Shop")}</div>
+      <div class="lock-message-box">
+        This shop's My Merchant subscription is currently paused or expired. Please contact your Shop Owner (${escapeHtml(shop.ownerName || "Owner")}) to renew or reactivate the shop — your counter will unlock automatically.
+      </div>
+      <button type="button" id="lock-signout-btn" class="btn-google-signin" style="margin-top:8px;">Sign Out</button>
+      <div class="auth-powered-footer" style="margin-top:14px;">
+        <span>Powered By <strong>Sarfu Tech</strong></span>
+      </div>
+    `;
+    $("lock-signout-btn")?.addEventListener("click", handleSignOut);
+    return;
+  }
+
+  // OWNER_SUB: Suspended / Trial Expired / Paid Plan Expired / Payment Pending
+  const rawStatus = String(sub.status || "EXPIRED").toUpperCase();
+  const isSuspended = rawStatus === "SUSPENDED";
+  const isPending = rawStatus === "PAYMENT_PENDING";
+  const isTrialExp = rawStatus === "TRIAL_EXPIRED";
+  const badgeCls = isSuspended ? "danger" : "warning";
+  const badgeText = isSuspended
+    ? "Account Suspended by Admin"
+    : isPending
+    ? "Payment Verification Pending"
+    : isTrialExp
+    ? "Free Trial Ended"
+    : "Subscription Expired";
+  const titleText = isSuspended
+    ? "Shop Access Suspended"
+    : isPending
+    ? "Renewal Under Admin Review"
+    : "Renew Plan to Unlock Shop Web & App";
+
+  const lastExp = Math.max(Number(sub.paidExpiryMillis) || 0, Number(sub.trialExpiryMillis) || 0);
+  const expText = lastExp > 0 ? `Last validity: ${formatDateShort(lastExp)}` : "";
+  const msgText = isSuspended
+    ? "Your shop account has been suspended from the My Merchant Admin Panel. Both your Android App and Shop Web Dashboard are locked until reactivated. Submit a renewal UTR below or contact Sarfu Tech support."
+    : isPending
+    ? "Your renewal payment is currently waiting for Admin approval. As soon as it is approved in Admin Panel, both Shop Web and your Android app will unlock automatically."
+    : "Your shop's subscription validity has ended. Renew below via UPI QR and submit your UTR number — your Shop Web and Android app will unlock automatically once verified.";
+
+  const pendingReq = state.subscriptionRequests.find(
+    (r) => String(r.status || "").toUpperCase() === "PENDING"
+  );
+
+  body.innerHTML = `
+    <div style="text-align:center;">
+      <div class="lock-icon-circle ${isSuspended ? "" : "lock-warn"}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+        </svg>
+      </div>
+      <div class="lock-status-badge ${badgeCls}">${escapeHtml(badgeText)}</div>
+      <h2 class="auth-title" style="font-size:1.45rem;">${escapeHtml(titleText)}</h2>
+      <div class="lock-shop-pill">
+        <span>${escapeHtml(shop.shopName || "My Merchant Shop")}</span>
+        ${expText ? `<span style="opacity:0.65">&bull; ${escapeHtml(expText)}</span>` : ""}
+      </div>
+    </div>
+
+    <div class="lock-message-box">${escapeHtml(msgText)}</div>
+
+    ${
+      pendingReq
+        ? `<div class="sub-pending-notice" style="text-align:left;margin-bottom:12px;">
+            <strong>Pending UTR Under Review:</strong> <span class="mono">${escapeHtml(pendingReq.utrNumber || "")}</span> (${formatInr(pendingReq.amountInr)} &bull; ${escapeHtml(pendingReq.planLabel || "Renewal")}).
+          </div>`
+        : ""
+    }
+
+    <div class="lock-actions-stack">
+      <button type="button" id="lock-toggle-renew-btn" class="btn-google-signin">
+        ${showRenewal ? "Hide UPI Payment &amp; UTR Form" : "Renew Plan / Submit UTR Now"}
+      </button>
+    </div>
+
+    ${
+      showRenewal
+        ? `<div id="lock-renewal-container" class="lock-renewal-section">${buildSubscriptionCheckoutMarkup("lock")}</div>`
+        : ""
+    }
+
+    ${supportFooterHtml}
+  `;
+
+  $("lock-toggle-renew-btn")?.addEventListener("click", () => {
+    state.lockShowRenewal = !state.lockShowRenewal;
+    renderAccessLockScreen();
+  });
+  $("lock-signout-btn")?.addEventListener("click", handleSignOut);
+
+  if (showRenewal) {
+    bindSubscriptionCheckoutEvents($("lock-renewal-container"), "lock", () => renderAccessLockScreen());
+  }
+}
+
 // ============================================================================
 // NAVIGATION & GLOBAL CONTROLS
 // ============================================================================
 function switchTab(tabName) {
-  state.activeTab = tabName;
-  ensureListenersForTab(tabName);
+  const isStaff = state.sessionRole === "STAFF";
+  const staffAllowedTabs = new Set(["pos", "sales", "staff-profile"]);
+  const resolvedTab = isStaff && !staffAllowedTabs.has(tabName) ? "pos" : tabName;
+
+  if (state.activeTab === "pos" && resolvedTab !== "pos") {
+    stopPosCameraScanner();
+  }
+
+  state.activeTab = resolvedTab;
+  ensureListenersForTab(resolvedTab);
   document.querySelectorAll(".nav-link").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.tab === tabName);
+    btn.classList.toggle("active", btn.dataset.tab === resolvedTab);
   });
   document.querySelectorAll(".tab-panel").forEach((panel) => {
-    panel.classList.toggle("active", panel.id === `tab-${tabName}`);
+    panel.classList.toggle("active", panel.id === `tab-${resolvedTab}`);
   });
   closeMobileSidebar();
   renderActiveView();
+  if (resolvedTab === "pos") {
+    setTimeout(() => $("pos-barcode-input")?.focus(), 80);
+  }
 }
 
 function closeMobileSidebar() {
@@ -876,18 +1537,31 @@ function renderAllBadges() {
   const navBadge = $("nav-lowstock-badge");
   const topDot = $("notif-dot");
   if (totalAlerts > 0) {
-    navBadge.textContent = totalAlerts > 99 ? "99+" : String(totalAlerts);
-    navBadge.classList.remove("hidden");
-    topDot.classList.remove("hidden");
+    navBadge?.classList.remove("hidden");
+    if (navBadge) navBadge.textContent = totalAlerts > 99 ? "99+" : String(totalAlerts);
+    topDot?.classList.remove("hidden");
   } else {
-    navBadge.classList.add("hidden");
-    topDot.classList.add("hidden");
+    navBadge?.classList.add("hidden");
+    topDot?.classList.add("hidden");
+  }
+
+  const posCount = state.posCart.reduce((acc, item) => acc + (Number(item.qty) || 0), 0);
+  const posBadge = $("nav-pos-cart-badge");
+  if (posBadge) {
+    if (posCount > 0) {
+      posBadge.textContent = posCount > 99 ? "99+" : String(posCount);
+      posBadge.classList.remove("hidden");
+    } else {
+      posBadge.classList.add("hidden");
+    }
   }
 }
 
 function renderActiveView() {
+  if (state.lockMode) return;
   switch (state.activeTab) {
     case "dashboard": renderDashboard(); break;
+    case "pos": renderPosTab(); break;
     case "sales": renderSalesTab(); break;
     case "products": renderProductsTab(); break;
     case "inventory": renderInventoryTab(); break;
@@ -899,6 +1573,7 @@ function renderActiveView() {
     case "reports": renderReportsTab(); break;
     case "settings": renderSettingsTab(); break;
     case "subscription": renderSubscriptionTab(); break;
+    case "staff-profile": renderStaffProfileTab(); break;
   }
   if (state.searchQuery) {
     renderGlobalSearchDropdown();
@@ -2736,19 +3411,10 @@ async function copyTextWithFallback(text) {
 }
 
 // ============================================================================
-// TAB 11: SUBSCRIPTION (Live UPI QR + Plan Picker + UTR & Screenshot Proof)
+// SHARED UPI RENEWAL CHECKOUT (Used by Subscription Tab + Owner Lock Gate)
 // ============================================================================
-function renderSubscriptionTab() {
-  const sub = state.subscription || {};
+function buildSubscriptionCheckoutMarkup(prefix = "sub") {
   const cfg = state.appConfig || {};
-  const now = Date.now();
-  const paidExp = Number(sub.paidExpiryMillis) || 0;
-  const trialExp = Number(sub.trialExpiryMillis) || 0;
-  const activeExp = Math.max(paidExp, trialExp);
-  const daysLeft = activeExp > now ? Math.ceil((activeExp - now) / 86400000) : 0;
-  const isPaid = paidExp > now;
-  const statusLabel = isPaid ? "Pro Active" : trialExp > now ? "Free Trial Active" : "Renewal Needed";
-
   const plans = getSubscriptionPlanOptions(cfg);
   const selectedPlan = plans.find((p) => p.type === state.subSelectedPlan) || plans[0];
 
@@ -2757,6 +3423,7 @@ function renderSubscriptionTab() {
   const qrSrc = base64ToImgSrc(cfg.ownerUpiQrBase64);
   const instructions = String(
     cfg.paymentInstructions ||
+      cfg.instructions ||
       "Scan the QR code or copy the UPI ID above, pay the selected plan amount, then enter your 12-digit UTR number and attach your payment screenshot below."
   ).trim();
 
@@ -2792,8 +3459,8 @@ function renderSubscriptionTab() {
         <div style="font-weight:700;font-size:0.84rem">Receipt Attached ✓</div>
         <div class="page-sub" style="margin-top:2px">${escapeHtml(state.subReceiptFileName || "Compressed screenshot ready")}</div>
         <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
-          <button type="button" id="sub-pick-receipt-btn" class="btn-outline" style="padding:6px 12px;font-size:0.78rem">Change Image</button>
-          <button type="button" id="sub-clear-receipt-btn" class="btn-outline" style="padding:6px 12px;font-size:0.78rem;color:var(--danger-text);border-color:var(--danger-border)">Remove</button>
+          <button type="button" id="${prefix}-pick-receipt-btn" class="btn-outline" style="padding:6px 12px;font-size:0.78rem">Change Image</button>
+          <button type="button" id="${prefix}-clear-receipt-btn" class="btn-outline" style="padding:6px 12px;font-size:0.78rem;color:var(--danger-text);border-color:var(--danger-border)">Remove</button>
         </div>
       </div>
     `
@@ -2802,170 +3469,114 @@ function renderSubscriptionTab() {
         <div style="font-weight:700;font-size:0.85rem">Upload Payment Screenshot (Recommended)</div>
         <div class="page-sub" style="margin-top:2px">JPG/PNG auto-compressed for instant Admin verification</div>
       </div>
-      <button type="button" id="sub-pick-receipt-btn" class="btn-outline" style="padding:8px 14px;font-size:0.8rem">Choose Screenshot</button>
+      <button type="button" id="${prefix}-pick-receipt-btn" class="btn-outline" style="padding:8px 14px;font-size:0.8rem">Choose Screenshot</button>
     `;
 
-  const reqRows =
-    state.subscriptionRequests.length === 0
-      ? `<tr><td colspan="5" class="empty-cell">No renewal requests submitted yet.</td></tr>`
-      : state.subscriptionRequests
-          .map((r) => {
-            const st = String(r.status || "PENDING").toUpperCase();
-            const cls = st === "APPROVED" ? "status-completed" : st === "REJECTED" ? "status-danger" : "status-warning";
-            return `
-              <tr>
-                <td>${formatDateShort(toMillis(r.createdAt))}</td>
-                <td>${escapeHtml(r.planLabel || "Plan Renewal")}</td>
-                <td class="mono">${escapeHtml(r.utrNumber || "—")}</td>
-                <td><strong>${formatInr(r.amountInr)}</strong></td>
-                <td><span class="status-pill ${cls}">${escapeHtml(st)}</span></td>
-              </tr>
-            `;
-          })
-          .join("");
-
-  $("subscription-content-wrap").innerHTML = `
-    <div class="sub-hero-banner">
-      <div>
-        <div style="font-size:0.75rem;font-weight:800;letter-spacing:0.08em;opacity:0.9">MY MERCHANT PRO</div>
-        <h2>${statusLabel}</h2>
-        <p>${activeExp > 0 ? `Valid until ${formatDateShort(activeExp)} (${daysLeft} days remaining)` : "Select a plan below, pay via UPI QR / UPI ID, and submit your UTR right here from Chrome."}</p>
-      </div>
-      <div style="text-align:right">
-        <div style="font-size:0.8rem;opacity:0.85">Powered By</div>
-        <strong style="font-size:1.1rem">Sarfu Tech</strong>
-      </div>
-    </div>
-
+  return `
     <div class="plan-tiers-grid">
       ${planCardsHtml}
     </div>
 
-    <section class="erp-card" style="margin-top:18px">
-      <div class="card-header compact">
-        <div>
-          <h2 class="card-title-upper">PAY VIA UPI &amp; ACTIVATE SUBSCRIPTION</h2>
-          <p class="page-sub" style="margin-top:4px">Pay for your selected plan and submit UTR + screenshot for quick activation</p>
-        </div>
-      </div>
-
-      <div class="sub-checkout-grid">
-        <div class="sub-upi-panel">
-          <div class="sub-payable-pill">
-            Pay ${formatInr(selectedPlan.price)} &bull; ${escapeHtml(selectedPlan.label)}
-          </div>
-
-          <div class="sub-qr-frame">
-            ${
-              qrSrc
-                ? `<img src="${qrSrc}" alt="My Merchant UPI QR Code" />`
-                : `<div class="sub-qr-fallback">
-                    <strong>UPI QR Not Uploaded</strong>
-                    <span>Use the UPI ID below to complete payment</span>
-                  </div>`
-            }
-          </div>
-
-          <div class="sub-payee-name">${escapeHtml(upiName)}</div>
-
-          ${
-            upiId
-              ? `<div class="sub-upi-copy-row">
-                  <span class="sub-upi-id-text">${escapeHtml(upiId)}</span>
-                  <button type="button" id="sub-copy-upi-btn" class="btn-outline" style="padding:6px 12px;font-size:0.78rem;flex-shrink:0">Copy UPI ID</button>
-                </div>`
-              : `<div class="page-sub">UPI ID will appear once configured by Admin.</div>`
-          }
-
-          <div class="sub-instructions-box">${escapeHtml(instructions)}</div>
+    <div class="sub-checkout-grid" style="margin-top:16px;">
+      <div class="sub-upi-panel">
+        <div class="sub-payable-pill">
+          Pay ${formatInr(selectedPlan.price)} &bull; ${escapeHtml(selectedPlan.label)}
         </div>
 
-        <form id="sub-utr-submit-form" class="erp-form sub-proof-form">
+        <div class="sub-qr-frame">
           ${
-            pendingReq
-              ? `<div class="sub-pending-notice">
-                  <strong>Pending Request Under Review:</strong> UTR <span class="mono">${escapeHtml(pendingReq.utrNumber || "")}</span> (${formatInr(pendingReq.amountInr)}) is waiting for Admin approval.
+            qrSrc
+              ? `<img src="${qrSrc}" alt="My Merchant UPI QR Code" />`
+              : `<div class="sub-qr-fallback">
+                  <strong>UPI QR Not Uploaded</strong>
+                  <span>Use the UPI ID below to complete payment</span>
                 </div>`
-              : ""
           }
+        </div>
 
-          <div class="form-field">
-            <label for="sub-selected-plan-readonly">Selected Plan &amp; Payable Amount</label>
-            <input
-              type="text"
-              id="sub-selected-plan-readonly"
-              readonly
-              value="${escapeHtml(`${selectedPlan.label} — ${formatInr(selectedPlan.price)}`)}"
-            />
-          </div>
+        <div class="sub-payee-name">${escapeHtml(upiName)}</div>
 
-          <div class="form-field">
-            <label for="sub-utr-input">UTR / Transaction Reference Number *</label>
-            <input
-              type="text"
-              id="sub-utr-input"
-              class="mono"
-              required
-              minlength="6"
-              maxlength="64"
-              autocomplete="off"
-              placeholder="e.g. 423519874512"
-              value="${escapeHtml(state.subUtrDraft)}"
-            />
-            <small class="page-sub">Enter the 12-digit UTR / UPI Ref ID from GPay, PhonePe, Paytm, or BHIM</small>
-          </div>
-
-          <div class="form-field">
-            <label>Payment Screenshot</label>
-            <input type="file" id="sub-receipt-file-input" accept="image/*" class="hidden" />
-            <div class="sub-receipt-dropzone" id="sub-receipt-dropzone">
-              ${receiptPreviewHtml}
-            </div>
-          </div>
-
-          <button type="submit" id="sub-utr-submit-btn" class="btn-green" style="width:100%" ${state.subSubmitting ? "disabled" : ""}>
-            ${state.subSubmitting ? "Submitting Renewal Request..." : `Submit Renewal Request (${formatInr(selectedPlan.price)})`}
-          </button>
-        </form>
-      </div>
-    </section>
-
-    <section class="erp-card" style="margin-top:18px">
-      <div class="card-header compact">
-        <h2 class="card-title-upper">RENEWAL HISTORY</h2>
-      </div>
-      <div class="table-scroll">
-        <table class="erp-table">
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Plan</th>
-              <th>UTR Reference</th>
-              <th>Amount</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>${reqRows}</tbody>
-        </table>
-      </div>
-    </section>
-  `;
-
-  // Wire up interactive plan selector
-  $("subscription-content-wrap")
-    .querySelectorAll("[data-sub-plan]")
-    .forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const nextType = btn.dataset.subPlan;
-        if (nextType && nextType !== state.subSelectedPlan) {
-          state.subSelectedPlan = nextType;
-          renderSubscriptionTab();
+        ${
+          upiId
+            ? `<div class="sub-upi-copy-row">
+                <span class="sub-upi-id-text">${escapeHtml(upiId)}</span>
+                <button type="button" id="${prefix}-copy-upi-btn" class="btn-outline" style="padding:6px 12px;font-size:0.78rem;flex-shrink:0">Copy UPI ID</button>
+              </div>`
+            : `<div class="page-sub">UPI ID will appear once configured by Admin.</div>`
         }
-      });
-    });
 
-  // Wire up Copy UPI ID button
-  const copyUpiBtn = $("sub-copy-upi-btn");
+        <div class="sub-instructions-box">${escapeHtml(instructions)}</div>
+      </div>
+
+      <form id="${prefix}-utr-submit-form" class="erp-form sub-proof-form">
+        ${
+          pendingReq
+            ? `<div class="sub-pending-notice">
+                <strong>Pending Request Under Review:</strong> UTR <span class="mono">${escapeHtml(pendingReq.utrNumber || "")}</span> (${formatInr(pendingReq.amountInr)}) is waiting for Admin approval.
+              </div>`
+            : ""
+        }
+
+        <div class="form-field">
+          <label for="${prefix}-selected-plan-readonly">Selected Plan &amp; Payable Amount</label>
+          <input
+            type="text"
+            id="${prefix}-selected-plan-readonly"
+            readonly
+            value="${escapeHtml(`${selectedPlan.label} — ${formatInr(selectedPlan.price)}`)}"
+          />
+        </div>
+
+        <div class="form-field">
+          <label for="${prefix}-utr-input">UTR / Transaction Reference Number *</label>
+          <input
+            type="text"
+            id="${prefix}-utr-input"
+            class="mono"
+            required
+            minlength="6"
+            maxlength="64"
+            autocomplete="off"
+            placeholder="e.g. 423519874512"
+            value="${escapeHtml(state.subUtrDraft)}"
+          />
+          <small class="page-sub">Enter the 12-digit UTR / UPI Ref ID from GPay, PhonePe, Paytm, or BHIM</small>
+        </div>
+
+        <div class="form-field">
+          <label>Payment Screenshot</label>
+          <input type="file" id="${prefix}-receipt-file-input" accept="image/*" class="hidden" />
+          <div class="sub-receipt-dropzone" id="${prefix}-receipt-dropzone">
+            ${receiptPreviewHtml}
+          </div>
+        </div>
+
+        <button type="submit" id="${prefix}-utr-submit-btn" class="btn-green" style="width:100%" ${state.subSubmitting ? "disabled" : ""}>
+          ${state.subSubmitting ? "Submitting Renewal Request..." : `Submit Renewal Request (${formatInr(selectedPlan.price)})`}
+        </button>
+      </form>
+    </div>
+  `;
+}
+
+function bindSubscriptionCheckoutEvents(container, prefix = "sub", onRerender = renderSubscriptionTab) {
+  if (!container) return;
+  const cfg = state.appConfig || {};
+  const plans = getSubscriptionPlanOptions(cfg);
+  const selectedPlan = plans.find((p) => p.type === state.subSelectedPlan) || plans[0];
+  const upiId = String(cfg.ownerUpiId || "").trim();
+
+  container.querySelectorAll("[data-sub-plan]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const nextType = btn.dataset.subPlan;
+      if (nextType && nextType !== state.subSelectedPlan) {
+        state.subSelectedPlan = nextType;
+        onRerender();
+      }
+    });
+  });
+
+  const copyUpiBtn = $(`${prefix}-copy-upi-btn`);
   if (copyUpiBtn && upiId) {
     copyUpiBtn.addEventListener("click", async () => {
       const ok = await copyTextWithFallback(upiId);
@@ -2973,18 +3584,16 @@ function renderSubscriptionTab() {
     });
   }
 
-  // Persist UTR draft across re-renders
-  const utrInput = $("sub-utr-input");
+  const utrInput = $(`${prefix}-utr-input`);
   if (utrInput) {
     utrInput.addEventListener("input", (e) => {
       state.subUtrDraft = e.target.value;
     });
   }
 
-  // Wire up receipt screenshot picker & compression
-  const fileInput = $("sub-receipt-file-input");
-  const pickBtn = $("sub-pick-receipt-btn");
-  const clearBtn = $("sub-clear-receipt-btn");
+  const fileInput = $(`${prefix}-receipt-file-input`);
+  const pickBtn = $(`${prefix}-pick-receipt-btn`);
+  const clearBtn = $(`${prefix}-clear-receipt-btn`);
   if (pickBtn && fileInput) {
     pickBtn.addEventListener("click", () => fileInput.click());
   }
@@ -2992,7 +3601,7 @@ function renderSubscriptionTab() {
     clearBtn.addEventListener("click", () => {
       state.subReceiptBase64 = "";
       state.subReceiptFileName = "";
-      renderSubscriptionTab();
+      onRerender();
     });
   }
   if (fileInput) {
@@ -3015,7 +3624,7 @@ function renderSubscriptionTab() {
         state.subReceiptBase64 = compressed;
         state.subReceiptFileName = file.name || "receipt.jpg";
         showToast("Payment screenshot attached!");
-        renderSubscriptionTab();
+        onRerender();
       } catch (err) {
         console.error("Receipt compression failed:", err);
         showToast("Could not process image. Please try another screenshot.", true);
@@ -3023,14 +3632,13 @@ function renderSubscriptionTab() {
     });
   }
 
-  // Wire up UTR Renewal Request submission
-  const subForm = $("sub-utr-submit-form");
+  const subForm = $(`${prefix}-utr-submit-form`);
   if (subForm) {
     subForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       if (state.subSubmitting || !state.activeShop || !state.user) return;
 
-      const cleanUtr = String($("sub-utr-input")?.value || "").trim();
+      const cleanUtr = String($(`${prefix}-utr-input`)?.value || "").trim();
       if (cleanUtr.length < 6 || cleanUtr.length > 64) {
         showToast("Please enter a valid UTR / Transaction Reference (6 to 64 characters).", true);
         return;
@@ -3047,7 +3655,7 @@ function renderSubscriptionTab() {
       }
 
       state.subSubmitting = true;
-      const submitBtn = $("sub-utr-submit-btn");
+      const submitBtn = $(`${prefix}-utr-submit-btn`);
       if (submitBtn) {
         submitBtn.disabled = true;
         submitBtn.textContent = "Submitting Renewal Request...";
@@ -3085,13 +3693,11 @@ function renderSubscriptionTab() {
 
         await setDoc(doc(db, "subscriptionRequests", reqId), reqPayload);
 
-        // Reset form draft state
         state.subUtrDraft = "";
         state.subReceiptBase64 = "";
         state.subReceiptFileName = "";
         showToast("Renewal request submitted! Admin will verify & activate your plan shortly.");
 
-        // Fire non-blocking live webhook alert (Gmail / Universal Alerts 24/7)
         dispatchShopWebAlert("NEW_UTR_SUBMITTED", {
           shopName,
           ownerName,
@@ -3108,10 +3714,1130 @@ function renderSubscriptionTab() {
         showToast(err?.message || "Could not submit renewal request. Please try again.", true);
       } finally {
         state.subSubmitting = false;
-        renderSubscriptionTab();
+        onRerender();
       }
     });
   }
+}
+
+// ============================================================================
+// TAB 11: SUBSCRIPTION (Live UPI QR + Plan Picker + UTR & Screenshot Proof)
+// ============================================================================
+function renderSubscriptionTab() {
+  const sub = state.subscription || {};
+  const now = Date.now();
+  const paidExp = Number(sub.paidExpiryMillis) || 0;
+  const trialExp = Number(sub.trialExpiryMillis) || 0;
+  const activeExp = Math.max(paidExp, trialExp);
+  const daysLeft = activeExp > now ? Math.ceil((activeExp - now) / 86400000) : 0;
+  const isPaid = paidExp > now;
+  const statusLabel = isPaid ? "Pro Active" : trialExp > now ? "Free Trial Active" : "Renewal Needed";
+
+  const reqRows =
+    state.subscriptionRequests.length === 0
+      ? `<tr><td colspan="5" class="empty-cell">No renewal requests submitted yet.</td></tr>`
+      : state.subscriptionRequests
+          .map((r) => {
+            const st = String(r.status || "PENDING").toUpperCase();
+            const cls = st === "APPROVED" ? "status-completed" : st === "REJECTED" ? "status-danger" : "status-warning";
+            return `
+              <tr>
+                <td>${formatDateShort(toMillis(r.createdAt))}</td>
+                <td>${escapeHtml(r.planLabel || "Plan Renewal")}</td>
+                <td class="mono">${escapeHtml(r.utrNumber || "—")}</td>
+                <td><strong>${formatInr(r.amountInr)}</strong></td>
+                <td><span class="status-pill ${cls}">${escapeHtml(st)}</span></td>
+              </tr>
+            `;
+          })
+          .join("");
+
+  const wrap = $("subscription-content-wrap");
+  wrap.innerHTML = `
+    <div class="sub-hero-banner">
+      <div>
+        <div style="font-size:0.75rem;font-weight:800;letter-spacing:0.08em;opacity:0.9">MY MERCHANT PRO</div>
+        <h2>${statusLabel}</h2>
+        <p>${activeExp > 0 ? `Valid until ${formatDateShort(activeExp)} (${daysLeft} days remaining)` : "Select a plan below, pay via UPI QR / UPI ID, and submit your UTR right here from Chrome."}</p>
+      </div>
+      <div style="text-align:right">
+        <div style="font-size:0.8rem;opacity:0.85">Powered By</div>
+        <strong style="font-size:1.1rem">Sarfu Tech</strong>
+      </div>
+    </div>
+
+    <section class="erp-card" style="margin-top:18px" id="sub-checkout-host">
+      <div class="card-header compact">
+        <div>
+          <h2 class="card-title-upper">PAY VIA UPI &amp; ACTIVATE SUBSCRIPTION</h2>
+          <p class="page-sub" style="margin-top:4px">Pay for your selected plan and submit UTR + screenshot for quick activation</p>
+        </div>
+      </div>
+      ${buildSubscriptionCheckoutMarkup("sub")}
+    </section>
+
+    <section class="erp-card" style="margin-top:18px">
+      <div class="card-header compact">
+        <h2 class="card-title-upper">RENEWAL HISTORY</h2>
+      </div>
+      <div class="table-scroll">
+        <table class="erp-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Plan</th>
+              <th>UTR Reference</th>
+              <th>Amount</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>${reqRows}</tbody>
+        </table>
+      </div>
+    </section>
+  `;
+
+  bindSubscriptionCheckoutEvents($("sub-checkout-host"), "sub", renderSubscriptionTab);
+}
+
+// ============================================================================
+// TAB 1B: LIVE BARCODE POS BILLING COUNTER (Camera + USB/BT Scanner + Search)
+// ============================================================================
+let posAudioCtx = null;
+function playPosBeep(isError = false) {
+  if (!state.posSoundEnabled) return;
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!posAudioCtx) posAudioCtx = new AudioCtx();
+    if (posAudioCtx.state === "suspended") posAudioCtx.resume().catch(() => {});
+    const osc = posAudioCtx.createOscillator();
+    const gain = posAudioCtx.createGain();
+    osc.type = isError ? "sawtooth" : "sine";
+    osc.frequency.setValueAtTime(isError ? 260 : 1240, posAudioCtx.currentTime);
+    gain.gain.setValueAtTime(0.08, posAudioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, posAudioCtx.currentTime + (isError ? 0.2 : 0.09));
+    osc.connect(gain);
+    gain.connect(posAudioCtx.destination);
+    osc.start();
+    osc.stop(posAudioCtx.currentTime + (isError ? 0.21 : 0.1));
+  } catch {
+    // ignore audio restrictions
+  }
+}
+
+async function stopPosCameraScanner() {
+  if (state.posCameraActive) {
+    state.posCameraActive = false;
+    await stopCameraBarcodeScanner();
+  }
+  $("pos-camera-card")?.classList.add("hidden");
+  const toggleBtn = $("pos-camera-toggle-btn");
+  if (toggleBtn) toggleBtn.textContent = "Start Camera Scan";
+  const statusEl = $("pos-camera-status");
+  if (statusEl) statusEl.textContent = "Point camera at product barcode to add directly to cart.";
+}
+
+async function startPosCameraScanner() {
+  if (state.lockMode) return;
+  const card = $("pos-camera-card");
+  const videoEl = $("pos-camera-video");
+  const toggleBtn = $("pos-camera-toggle-btn");
+  const statusEl = $("pos-camera-status");
+  if (!card || !videoEl) return;
+
+  if (state.posCameraActive) {
+    await stopPosCameraScanner();
+    return;
+  }
+
+  await stopCameraBarcodeScanner();
+  card.classList.remove("hidden");
+  if (toggleBtn) toggleBtn.textContent = "Stop Camera Scan";
+  if (statusEl) statusEl.textContent = "Starting camera...";
+  state.posCameraActive = true;
+
+  try {
+    await startCameraBarcodeScanner({
+      videoEl,
+      fallbackContainerId: "pos-camera-html5-region",
+      onStatus: (msg) => {
+        if (statusEl) statusEl.textContent = msg;
+      },
+      onDetected: (code) => {
+        const clean = String(code || "").trim();
+        if (!clean) return;
+        const now = Date.now();
+        if (clean === state.lastPosScanCode && now - state.lastPosScanAt < 1300) {
+          return;
+        }
+        state.lastPosScanCode = clean;
+        state.lastPosScanAt = now;
+        handlePosBarcodeSubmit(clean, true);
+      },
+    });
+  } catch (err) {
+    await stopPosCameraScanner();
+    showToast(err?.message || "Could not start camera barcode scanner.", true);
+  }
+}
+
+function getPosMaxDiscountPct() {
+  if (state.sessionRole !== "STAFF") return 100;
+  const pct = Number(state.activeShop?.maxCashierDiscountPct);
+  return Number.isFinite(pct) && pct >= 0 ? Math.min(100, pct) : 15;
+}
+
+function canAllowOutOfStockSale() {
+  if (state.sessionRole === "STAFF") return false;
+  return state.activeShop?.allowOutOfStockOverride === true;
+}
+
+function findVariantByBarcodeOrSku(rawCode) {
+  const code = String(rawCode || "").trim().toLowerCase();
+  if (!code) return null;
+  const active = state.variants.filter(isVariantActive);
+  return (
+    active.find((v) => String(v.barcode || "").trim().toLowerCase() === code) ||
+    active.find((v) => String(v.sku || "").trim().toLowerCase() === code) ||
+    null
+  );
+}
+
+function addVariantToPosCart(variant, qtyDelta = 1) {
+  if (!variant) return false;
+  const available = Math.round(Number(variant.quantity) || 0);
+  const existing = state.posCart.find((c) => c.variantId === variant.id);
+  const nextQty = (existing ? existing.qty : 0) + qtyDelta;
+
+  if (nextQty <= 0) {
+    state.posCart = state.posCart.filter((c) => c.variantId !== variant.id);
+    renderPosCart();
+    renderPosCatalog();
+    renderAllBadges();
+    return true;
+  }
+
+  if (!canAllowOutOfStockSale()) {
+    if (available <= 0) {
+      playPosBeep(true);
+      showToast(`"${variant.productName || "Item"}" is out of stock!`, true);
+      return false;
+    }
+    if (nextQty > available) {
+      playPosBeep(true);
+      showToast(`Only ${available} unit(s) available in stock for ${variant.productName || "this item"}.`, true);
+      return false;
+    }
+  }
+
+  if (existing) {
+    existing.qty = nextQty;
+  } else {
+    state.posCart.push({ variantId: variant.id, qty: nextQty });
+  }
+  playPosBeep(false);
+  renderPosCart();
+  renderPosCatalog();
+  renderAllBadges();
+  return true;
+}
+
+function handlePosBarcodeSubmit(rawInput, fromCamera = false) {
+  const code = String(rawInput || "").trim();
+  if (!code) return;
+  const matched = findVariantByBarcodeOrSku(code);
+  if (matched) {
+    const added = addVariantToPosCart(matched, 1);
+    if (added) {
+      const label = [matched.productName, matched.size, matched.colour].filter(Boolean).join(" • ");
+      showToast(`Added: ${label}`);
+    }
+    if (!fromCamera) {
+      const input = $("pos-barcode-input");
+      if (input) {
+        input.value = "";
+        input.focus();
+      }
+      state.posSearch = "";
+      $("pos-barcode-clear-btn")?.classList.add("hidden");
+      renderPosCatalog();
+    }
+    return;
+  }
+
+  // If typed manually (not exact barcode), check if single catalog match exists
+  const lower = code.toLowerCase();
+  const fuzzyMatches = state.variants.filter(
+    (v) =>
+      isVariantActive(v) &&
+      (String(v.productName || "").toLowerCase().includes(lower) ||
+        String(v.barcode || "").toLowerCase().includes(lower) ||
+        String(v.sku || "").toLowerCase().includes(lower))
+  );
+  if (!fromCamera && fuzzyMatches.length === 1) {
+    addVariantToPosCart(fuzzyMatches[0], 1);
+    const input = $("pos-barcode-input");
+    if (input) {
+      input.value = "";
+      input.focus();
+    }
+    state.posSearch = "";
+    $("pos-barcode-clear-btn")?.classList.add("hidden");
+    renderPosCatalog();
+    return;
+  }
+
+  playPosBeep(true);
+  showToast(`No product found for barcode "${code}".`, true);
+}
+
+function computePosCartSummary() {
+  const shop = state.activeShop || {};
+  const gstEnabled = shop.gstEnabled === true;
+  const gstInclusive = shop.gstInclusive !== false;
+  const defaultGstRate = Number(shop.defaultGstRate) || 0;
+  const variantMap = new Map(state.variants.map((v) => [v.id, v]));
+  const productMap = new Map(state.products.map((p) => [p.id, p]));
+
+  const lines = [];
+  let subtotal = 0;
+  let totalCost = 0;
+  let itemCount = 0;
+
+  for (const entry of state.posCart) {
+    const v = variantMap.get(entry.variantId);
+    if (!v) continue;
+    const p = productMap.get(v.productId);
+    const qty = Math.max(1, Math.round(Number(entry.qty) || 1));
+    const unitPrice = Math.max(0, Number(v.sellingPrice) || Number(p?.defaultSellingPrice) || 0);
+    const costUnitPrice = Math.max(0, Number(v.weightedAvgCost) || Number(v.purchasePrice) || Number(p?.purchasePrice) || 0);
+    const grossLine = unitPrice * qty;
+    const gstRate = gstEnabled ? Math.max(0, Math.min(28, Number(v.gstRate ?? p?.gstRate ?? defaultGstRate) || 0)) : 0;
+    const hsnCode = String(v.hsnCode || p?.hsnCode || "").trim().slice(0, 20);
+
+    subtotal += grossLine;
+    totalCost += costUnitPrice * qty;
+    itemCount += qty;
+
+    lines.push({
+      variant: v,
+      product: p,
+      qty,
+      unitPrice,
+      costUnitPrice,
+      grossLine,
+      gstRate,
+      hsnCode,
+    });
+  }
+
+  const maxPct = getPosMaxDiscountPct();
+  const maxDiscountAllowed = Math.max(0, Math.round((subtotal * maxPct) / 100));
+  const rawDisc = Math.max(0, Number(state.posDiscountInr) || 0);
+  const totalDiscount = Math.min(rawDisc, maxDiscountAllowed, subtotal);
+
+  // Allocate bill discount proportionally across lines & calculate GST per line
+  let taxableSubtotal = 0;
+  let cgstTotal = 0;
+  let sgstTotal = 0;
+  let finalTotal = 0;
+
+  const computedLines = lines.map((line) => {
+    const share = subtotal > 0 ? line.grossLine / subtotal : 0;
+    const lineDiscount = Math.round(totalDiscount * share * 100) / 100;
+    const discountedAmount = Math.max(0, line.grossLine - lineDiscount);
+    const finalUnitPrice = line.qty > 0 ? Math.round((discountedAmount / line.qty) * 100) / 100 : line.unitPrice;
+
+    let taxableAmount = discountedAmount;
+    let cgstAmount = 0;
+    let sgstAmount = 0;
+    let lineTotal = discountedAmount;
+
+    if (gstEnabled && line.gstRate > 0) {
+      if (gstInclusive) {
+        taxableAmount = discountedAmount / (1 + line.gstRate / 100);
+        const tax = discountedAmount - taxableAmount;
+        cgstAmount = tax / 2;
+        sgstAmount = tax / 2;
+        lineTotal = discountedAmount;
+      } else {
+        taxableAmount = discountedAmount;
+        const tax = (discountedAmount * line.gstRate) / 100;
+        cgstAmount = tax / 2;
+        sgstAmount = tax / 2;
+        lineTotal = discountedAmount + tax;
+      }
+    }
+
+    taxableAmount = Math.round(taxableAmount * 100) / 100;
+    cgstAmount = Math.round(cgstAmount * 100) / 100;
+    sgstAmount = Math.round(sgstAmount * 100) / 100;
+    lineTotal = Math.round(lineTotal * 100) / 100;
+
+    taxableSubtotal += taxableAmount;
+    cgstTotal += cgstAmount;
+    sgstTotal += sgstAmount;
+    finalTotal += lineTotal;
+
+    return {
+      ...line,
+      lineDiscount,
+      finalUnitPrice,
+      taxableAmount,
+      cgstAmount,
+      sgstAmount,
+      lineTotal,
+    };
+  });
+
+  taxableSubtotal = Math.round(taxableSubtotal * 100) / 100;
+  cgstTotal = Math.round(cgstTotal * 100) / 100;
+  sgstTotal = Math.round(sgstTotal * 100) / 100;
+  const totalTax = Math.round((cgstTotal + sgstTotal) * 100) / 100;
+  finalTotal = Math.round(finalTotal * 100) / 100;
+
+  return {
+    lines: computedLines,
+    itemCount,
+    subtotal: Math.round(subtotal * 100) / 100,
+    totalCost: Math.round(totalCost * 100) / 100,
+    maxPct,
+    maxDiscountAllowed,
+    totalDiscount: Math.round(totalDiscount * 100) / 100,
+    gstEnabled,
+    gstInclusive,
+    taxableSubtotal,
+    cgstTotal,
+    sgstTotal,
+    totalTax,
+    finalTotal,
+  };
+}
+
+function renderPosTab() {
+  const soundBtn = $("pos-sound-toggle-btn");
+  if (soundBtn) soundBtn.textContent = state.posSoundEnabled ? "Sound: ON" : "Sound: OFF";
+
+  const subEl = $("pos-header-sub");
+  if (subEl && state.activeShop) {
+    const cashier =
+      state.sessionRole === "STAFF"
+        ? getStaffName(state.activeStaffMember) || state.user?.displayName || "Counter Staff"
+        : state.activeShop.ownerName || state.user?.displayName || "Owner";
+    subEl.textContent = `Counter: ${cashier} • ${state.activeShop.shopName || "Shop"} • Camera + USB/BT Scanner + Search`;
+  }
+
+  renderPosCatalog();
+  renderPosCustomerDropdown();
+  renderPosCart();
+}
+
+function renderPosCatalog() {
+  const pillsWrap = $("pos-category-pills");
+  const grid = $("pos-catalog-grid");
+  const countEl = $("pos-catalog-count");
+  if (!grid || !pillsWrap) return;
+
+  const activeVars = state.variants.filter(isVariantActive);
+  const categories = ["ALL", ...Array.from(new Set(activeVars.map((v) => v.category).filter(Boolean))).sort()];
+  if (!categories.includes(state.posCategory)) state.posCategory = "ALL";
+
+  pillsWrap.innerHTML = categories
+    .slice(0, 10)
+    .map(
+      (cat) => `
+      <button type="button" class="pill-filter ${cat === state.posCategory ? "active" : ""}" data-pos-cat="${escapeHtml(cat)}">
+        ${cat === "ALL" ? "All" : escapeHtml(cat)}
+      </button>
+    `
+    )
+    .join("");
+
+  pillsWrap.querySelectorAll("[data-pos-cat]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.posCategory = btn.dataset.posCat || "ALL";
+      renderPosCatalog();
+    });
+  });
+
+  const q = String(state.posSearch || state.searchQuery || "").trim().toLowerCase();
+  const filtered = activeVars
+    .filter((v) => {
+      if (state.posCategory !== "ALL" && v.category !== state.posCategory) return false;
+      if (!q) return true;
+      return (
+        String(v.productName || "").toLowerCase().includes(q) ||
+        String(v.barcode || "").toLowerCase().includes(q) ||
+        String(v.sku || "").toLowerCase().includes(q) ||
+        String(v.size || "").toLowerCase().includes(q) ||
+        String(v.colour || "").toLowerCase().includes(q) ||
+        String(v.category || "").toLowerCase().includes(q)
+      );
+    })
+    .sort((a, b) => {
+      const aStock = (Number(a.quantity) || 0) > 0 ? 1 : 0;
+      const bStock = (Number(b.quantity) || 0) > 0 ? 1 : 0;
+      if (aStock !== bStock) return bStock - aStock;
+      return String(a.productName || "").localeCompare(String(b.productName || ""));
+    });
+
+  if (countEl) {
+    countEl.textContent = `AVAILABLE ITEMS (${formatNumber(filtered.length)})`;
+  }
+
+  if (filtered.length === 0) {
+    grid.innerHTML = `<div class="empty-mini" style="grid-column:1 / -1;">No matching products found. Try scanning a barcode or clearing search.</div>`;
+    return;
+  }
+
+  const cartQtyMap = new Map(state.posCart.map((c) => [c.variantId, c.qty]));
+  const productMap = new Map(state.products.map((p) => [p.id, p]));
+  const defThresh = Number(state.activeShop?.lowStockDefaultThreshold) || 5;
+
+  grid.innerHTML = filtered
+    .slice(0, 60)
+    .map((v) => {
+      const qty = Math.round(Number(v.quantity) || 0);
+      const inCartQty = cartQtyMap.get(v.id) || 0;
+      const thresh = Number(v.lowStockThreshold) || defThresh;
+      const stockCls = qty <= 0 ? "out" : qty <= thresh ? "low" : "";
+      const stockTxt = qty <= 0 ? "Out" : `${qty} left`;
+      const prod = productMap.get(v.productId);
+      const imgSrc = base64ToImgSrc(v.photoBase64 || prod?.photoBase64);
+      const variantSub = [v.size, v.colour].filter(Boolean).join(" / ");
+
+      return `
+        <button type="button" class="pos-prod-card ${inCartQty > 0 ? "in-cart" : ""} ${qty <= 0 ? "out-of-stock" : ""}" data-pos-add-vid="${escapeHtml(v.id)}">
+          <div>
+            <div class="pos-prod-top">
+              <div class="pos-prod-thumb">${imgSrc ? `<img src="${imgSrc}" alt="" />` : escapeHtml(initialsOf(v.productName))}</div>
+              ${inCartQty > 0 ? `<span class="status-pill status-completed">${inCartQty} in bill</span>` : `<span class="pos-stock-chip ${stockCls}">${stockTxt}</span>`}
+            </div>
+            <div class="pos-prod-title" style="margin-top:8px;">${escapeHtml(v.productName || "Item")}</div>
+            ${variantSub ? `<div class="pos-prod-variant">${escapeHtml(variantSub)}</div>` : ""}
+            <div class="pos-prod-barcode mono">${escapeHtml(v.barcode || v.sku || "")}</div>
+          </div>
+          <div class="pos-prod-foot">
+            <span class="pos-prod-price">${formatInr(v.sellingPrice)}</span>
+            <span style="font-size:0.74rem;font-weight:700;color:var(--brand-primary);">+ Add</span>
+          </div>
+        </button>
+      `;
+    })
+    .join("");
+
+  grid.querySelectorAll("[data-pos-add-vid]").forEach((card) => {
+    card.addEventListener("click", () => {
+      const v = state.variants.find((x) => x.id === card.dataset.posAddVid);
+      if (v) addVariantToPosCart(v, 1);
+    });
+  });
+}
+
+function renderPosCustomerDropdown() {
+  const sel = $("pos-customer-select");
+  if (!sel) return;
+  const current = state.posCustomerId || "";
+  const sorted = [...state.customers].sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
+  sel.innerHTML =
+    `<option value="">Walk-in Customer</option>` +
+    sorted
+      .map((c) => {
+        const mob = getContactMobile(c);
+        const lbl = mob ? `${c.name || "Customer"} (${mob})` : c.name || "Customer";
+        return `<option value="${escapeHtml(c.id)}" ${c.id === current ? "selected" : ""}>${escapeHtml(lbl)}</option>`;
+      })
+      .join("");
+}
+
+function renderPosCart() {
+  const summary = computePosCartSummary();
+  const countPill = $("pos-cart-count-pill");
+  const itemsWrap = $("pos-cart-items");
+  const totalsWrap = $("pos-totals-box");
+  const discInput = $("pos-discount-input");
+  const discHint = $("pos-discount-limit-hint");
+  const upiPanel = $("pos-upi-qr-panel");
+  const checkoutBtn = $("pos-complete-sale-btn");
+
+  if (countPill) {
+    countPill.textContent = `${summary.itemCount} ${summary.itemCount === 1 ? "item" : "items"}`;
+  }
+
+  if (discHint) {
+    discHint.textContent =
+      summary.subtotal > 0
+        ? `Max ${summary.maxPct}% (${formatInr(summary.maxDiscountAllowed)})`
+        : state.sessionRole === "STAFF"
+        ? `Staff limit: ${summary.maxPct}%`
+        : "";
+  }
+  if (discInput && document.activeElement !== discInput) {
+    discInput.value = state.posDiscountInr > 0 ? String(state.posDiscountInr) : "";
+  }
+
+  if (itemsWrap) {
+    if (summary.lines.length === 0) {
+      itemsWrap.innerHTML = `
+        <div class="pos-empty-cart">
+          <strong>Cart is empty</strong>
+          <span>Scan any product barcode or tap an item from the catalog to start billing.</span>
+        </div>
+      `;
+    } else {
+      itemsWrap.innerHTML = summary.lines
+        .map((line) => {
+          const v = line.variant;
+          const sub = [v.size, v.colour].filter(Boolean).join(" / ");
+          return `
+            <div class="pos-cart-row">
+              <div class="pos-cart-row-info">
+                <div class="pos-cart-row-name">${escapeHtml(v.productName || "Item")}</div>
+                <div class="pos-cart-row-sub">${escapeHtml(sub)} &bull; ${formatInr(line.unitPrice)} each</div>
+              </div>
+              <div class="pos-cart-row-right">
+                <div class="pos-qty-stepper">
+                  <button type="button" data-pos-qty-dec="${escapeHtml(v.id)}" aria-label="Decrease quantity">&minus;</button>
+                  <span>${line.qty}</span>
+                  <button type="button" data-pos-qty-inc="${escapeHtml(v.id)}" aria-label="Increase quantity">+</button>
+                </div>
+                <div class="pos-cart-line-total">${formatInr(line.grossLine)}</div>
+                <button type="button" class="pos-cart-remove-btn" data-pos-qty-del="${escapeHtml(v.id)}" aria-label="Remove item">&times;</button>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+
+      itemsWrap.querySelectorAll("[data-pos-qty-inc]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const v = state.variants.find((x) => x.id === btn.dataset.posQtyInc);
+          if (v) addVariantToPosCart(v, 1);
+        });
+      });
+      itemsWrap.querySelectorAll("[data-pos-qty-dec]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const v = state.variants.find((x) => x.id === btn.dataset.posQtyDec);
+          if (v) addVariantToPosCart(v, -1);
+        });
+      });
+      itemsWrap.querySelectorAll("[data-pos-qty-del]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.posCart = state.posCart.filter((c) => c.variantId !== btn.dataset.posQtyDel);
+          renderPosCart();
+          renderPosCatalog();
+          renderAllBadges();
+        });
+      });
+    }
+  }
+
+  if (totalsWrap) {
+    const gstRows =
+      summary.gstEnabled && summary.totalTax > 0
+        ? `
+          <div class="pos-total-row">
+            <span>${summary.gstInclusive ? "Taxable Value (Incl. GST)" : "Taxable Value"}</span>
+            <strong>₹${summary.taxableSubtotal.toFixed(2)}</strong>
+          </div>
+          <div class="pos-total-row">
+            <span>CGST + SGST</span>
+            <strong>₹${summary.cgstTotal.toFixed(2)} + ₹${summary.sgstTotal.toFixed(2)}</strong>
+          </div>
+        `
+        : "";
+    totalsWrap.innerHTML = `
+      <div class="pos-total-row"><span>Subtotal (${summary.itemCount} pcs)</span><strong>₹${summary.subtotal.toFixed(2)}</strong></div>
+      ${summary.totalDiscount > 0 ? `<div class="pos-total-row"><span>Bargain Discount</span><strong style="color:var(--danger-text);">-₹${summary.totalDiscount.toFixed(2)}</strong></div>` : ""}
+      ${gstRows}
+      <div class="pos-total-row grand"><span>Grand Total</span><strong>${formatInr(summary.finalTotal)}</strong></div>
+    `;
+  }
+
+  // Update Payment method tabs & Shop Customer UPI QR display
+  $("pos-payment-tabs")
+    ?.querySelectorAll("[data-pay-method]")
+    .forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.payMethod === state.posPaymentMethod);
+    });
+
+  if (upiPanel) {
+    if (state.posPaymentMethod === "QR") {
+      const qrSrc = base64ToImgSrc(state.activeShop?.customerUpiQrBase64);
+      const qrLbl = String(state.activeShop?.customerUpiLabel || state.activeShop?.shopName || "Shop UPI QR").trim();
+      upiPanel.classList.remove("hidden");
+      upiPanel.innerHTML = qrSrc
+        ? `
+          <div style="font-size:0.78rem;font-weight:800;color:var(--brand-primary);">COLLECT ${formatInr(summary.finalTotal)} VIA UPI</div>
+          <div class="pos-upi-qr-frame"><img src="${qrSrc}" alt="Shop Customer UPI QR" /></div>
+          <div style="font-size:0.8rem;font-weight:700;">${escapeHtml(qrLbl)}</div>
+          <div style="font-size:0.73rem;color:var(--text-secondary);">Confirm payment received on your phone before tapping Complete Sale.</div>
+        `
+        : `
+          <div style="font-size:0.82rem;font-weight:700;">Shop Customer UPI QR Not Uploaded Yet</div>
+          <div style="font-size:0.76rem;color:var(--text-secondary);">Collect ${formatInr(summary.finalTotal)} on your counter QR stand, then click Complete Sale below. (Owner can upload Shop QR in the Android app Settings.)</div>
+        `;
+    } else {
+      upiPanel.classList.add("hidden");
+      upiPanel.innerHTML = "";
+    }
+  }
+
+  if (checkoutBtn) {
+    checkoutBtn.disabled = state.posSubmitting || summary.lines.length === 0;
+    const payLabel = state.posPaymentMethod === "QR" ? "UPI Received" : "Cash";
+    checkoutBtn.textContent = state.posSubmitting
+      ? "Saving Bill & Updating Stock..."
+      : `Complete Sale (${payLabel}) — ${formatInr(summary.finalTotal)}`;
+  }
+}
+
+async function handlePosQuickAddCustomer() {
+  const shop = state.activeShop;
+  const user = state.user;
+  if (!shop || !user) return;
+
+  const name = String($("pos-new-cust-name")?.value || "").trim();
+  const mobile = String($("pos-new-cust-mobile")?.value || "").trim();
+  if (name.length < 1 || name.length > 100) {
+    showToast("Please enter customer name.", true);
+    return;
+  }
+  if (mobile.length < 8 || mobile.length > 20 || mobile.replace(/\D/g, "").length < 8) {
+    showToast("Please enter a valid mobile number (at least 8 digits).", true);
+    return;
+  }
+
+  const saveBtn = $("pos-new-cust-save");
+  if (saveBtn) saveBtn.disabled = true;
+
+  try {
+    const shopId = shop.shopId || shop.id;
+    const ownerUid = shop.ownerUid || user.uid;
+    const memberUids = Array.isArray(shop.memberUids) && shop.memberUids.includes(ownerUid) ? shop.memberUids : [ownerUid];
+    const custRef = doc(collection(db, "customers"));
+    await setDoc(custRef, {
+      shopId,
+      ownerUid,
+      memberUids,
+      name,
+      mobile,
+      marketingConsent: false,
+      totalPurchases: 0,
+      purchaseCount: 0,
+      lastPurchaseMillis: 0,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    state.posCustomerId = custRef.id;
+    $("pos-new-cust-name").value = "";
+    $("pos-new-cust-mobile").value = "";
+    $("pos-quick-customer-form")?.classList.add("hidden");
+    showToast(`Customer "${name}" added & selected!`);
+    renderPosCustomerDropdown();
+  } catch (err) {
+    console.error("Quick add customer failed:", err);
+    showToast(err?.message || "Could not add customer.", true);
+  } finally {
+    if (saveBtn) saveBtn.disabled = false;
+  }
+}
+
+async function handlePosCompleteSale() {
+  if (state.posSubmitting || state.lockMode || !state.activeShop || !state.user) return;
+  const summary = computePosCartSummary();
+  if (summary.lines.length === 0) return;
+
+  // Verify stock once more right before write
+  if (!canAllowOutOfStockSale()) {
+    for (const line of summary.lines) {
+      const avail = Math.round(Number(line.variant.quantity) || 0);
+      if (line.qty > avail) {
+        playPosBeep(true);
+        showToast(`Insufficient stock for ${line.variant.productName || "Item"} (${avail} left).`, true);
+        return;
+      }
+    }
+  }
+
+  state.posSubmitting = true;
+  renderPosCart();
+
+  try {
+    const shop = state.activeShop;
+    const user = state.user;
+    const shopId = shop.shopId || shop.id;
+    const ownerUid = shop.ownerUid || user.uid;
+    const memberUids = Array.isArray(shop.memberUids) && shop.memberUids.includes(ownerUid) ? shop.memberUids : [ownerUid];
+    const isStaff = state.sessionRole === "STAFF";
+    const staffName = (
+      isStaff
+        ? getStaffName(state.activeStaffMember) || user.displayName || "Counter Staff"
+        : shop.ownerName || user.displayName || "Owner"
+    ).slice(0, 80);
+
+    const nextSeq = Math.max(1, Math.round(Number(shop.nextInvoiceSeq) || 1001));
+    const invoiceNumber = `MM-${nextSeq}`;
+    const operationId = `webpos_${Date.now()}_${randomAlphaNum(6).toLowerCase()}`;
+    const nowMillis = Date.now();
+    const method = state.posPaymentMethod === "QR" ? "QR" : "CASH";
+    const confirmStatus = method === "QR" ? "VERIFIED" : "CASH_RECEIVED";
+
+    const selectedCustomer = state.posCustomerId
+      ? state.customers.find((c) => c.id === state.posCustomerId) || null
+      : null;
+
+    const saleRef = doc(collection(db, "sales"));
+    const saleId = saleRef.id;
+
+    const salePayload = {
+      shopId,
+      ownerUid,
+      memberUids,
+      invoiceNumber,
+      operationId,
+      subtotal: summary.subtotal,
+      totalDiscount: summary.totalDiscount,
+      finalTotal: summary.finalTotal,
+      totalCost: summary.totalCost,
+      itemCount: summary.itemCount,
+      paymentMethod: method,
+      paymentConfirmationStatus: confirmStatus,
+      status: "COMPLETED",
+      refundedAmount: 0,
+      staffUserId: user.uid,
+      staffName,
+      staffRole: isStaff ? "STAFF" : "OWNER",
+      gstEnabled: summary.gstEnabled,
+      gstInclusive: summary.gstInclusive,
+      taxableSubtotal: summary.taxableSubtotal,
+      cgstTotal: summary.cgstTotal,
+      sgstTotal: summary.sgstTotal,
+      totalTax: summary.totalTax,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    if (selectedCustomer) {
+      salePayload.customerId = selectedCustomer.id;
+      salePayload.customerName = String(selectedCustomer.name || "").slice(0, 100);
+      const mob = getContactMobile(selectedCustomer);
+      if (mob) salePayload.customerMobile = mob.slice(0, 20);
+    }
+    if (method === "QR") {
+      salePayload.upiVerifiedBy = user.uid;
+      salePayload.upiVerifiedAtMillis = nowMillis;
+    }
+
+    const batch = writeBatch(db);
+    batch.set(saleRef, salePayload);
+
+    const createdItemsForReceipt = [];
+    const defThresh = Number(shop.lowStockDefaultThreshold) || 5;
+
+    for (const line of summary.lines) {
+      const v = line.variant;
+      const itemRef = doc(collection(db, "saleItems"));
+      const sku = String(v.sku || v.barcode || "SKU-001").trim();
+      const safeSku = sku.length >= 3 ? sku.slice(0, 64) : `SKU-${sku}`.slice(0, 64);
+      const safeCategory = String(v.category || line.product?.category || "General").trim().slice(0, 60) || "General";
+      const safeColour = String(v.colour || "Standard").trim().slice(0, 40) || "Standard";
+      const safeSize = String(v.size || "Standard").trim().slice(0, 24) || "Standard";
+      const safeName = String(v.productName || line.product?.name || "Item").trim().slice(0, 120) || "Item";
+
+      const itemPayload = {
+        shopId,
+        ownerUid,
+        memberUids,
+        staffUserId: user.uid,
+        saleId,
+        productId: String(v.productId || v.id),
+        variantId: v.id,
+        productName: safeName,
+        category: safeCategory,
+        colour: safeColour,
+        size: safeSize,
+        sku: safeSku,
+        quantity: line.qty,
+        returnedQty: 0,
+        originalUnitPrice: line.unitPrice,
+        discountAmount: line.lineDiscount,
+        finalUnitPrice: line.finalUnitPrice,
+        costUnitPrice: line.costUnitPrice,
+        lineTotal: line.lineTotal,
+        gstRate: line.gstRate,
+        hsnCode: line.hsnCode,
+        taxableAmount: line.taxableAmount,
+        cgstAmount: line.cgstAmount,
+        sgstAmount: line.sgstAmount,
+        createdAt: serverTimestamp(),
+      };
+      batch.set(itemRef, itemPayload);
+      createdItemsForReceipt.push(itemPayload);
+
+      // Decrement productVariant quantity (strictly { quantity, updatedAt } for Staff rule compliance)
+      const oldQty = Math.round(Number(v.quantity) || 0);
+      const newQty = oldQty - line.qty;
+      batch.update(doc(db, "productVariants", v.id), {
+        quantity: newQty,
+        updatedAt: serverTimestamp(),
+      });
+
+      // Append auditable stockMovement
+      const movRef = doc(collection(db, "stockMovements"));
+      batch.set(movRef, {
+        shopId,
+        ownerUid,
+        memberUids,
+        variantId: v.id,
+        productName: safeName,
+        variantLabel: `${safeSize} / ${safeColour}`.slice(0, 80),
+        sku: safeSku,
+        movementType: "SALE",
+        previousQty: oldQty,
+        quantityChange: -line.qty,
+        newQty,
+        reason: `Web POS Sale ${invoiceNumber}`,
+        userId: user.uid,
+        referenceId: saleId,
+        createdAt: serverTimestamp(),
+      });
+
+      // Emit Low / Out of Stock alert notification if threshold crossed
+      const threshold = Number(v.lowStockThreshold) || defThresh;
+      if (newQty <= threshold) {
+        const notifRef = doc(collection(db, "notifications"));
+        batch.set(notifRef, {
+          shopId,
+          ownerUid,
+          memberUids,
+          type: newQty <= 0 ? "OUT_OF_STOCK" : "LOW_STOCK",
+          title: newQty <= 0 ? `Out of Stock: ${safeName}`.slice(0, 120) : `Low Stock: ${safeName}`.slice(0, 120),
+          message: `${safeName} (${safeSize}/${safeColour}) now has ${newQty} unit(s) remaining after bill ${invoiceNumber}.`.slice(0, 400),
+          referenceId: v.id,
+          read: false,
+          createdAt: serverTimestamp(),
+        });
+      }
+    }
+
+    // Payment ledger record
+    const payRef = doc(collection(db, "payments"));
+    const payPayload = {
+      shopId,
+      ownerUid,
+      memberUids,
+      saleId,
+      invoiceNumber,
+      amount: summary.finalTotal,
+      method,
+      confirmationStatus: confirmStatus,
+      staffUserId: user.uid,
+      confirmedAt: serverTimestamp(),
+      createdAt: serverTimestamp(),
+    };
+    if (method === "QR") {
+      payPayload.verifiedBy = user.uid;
+      payPayload.verifiedAtMillis = nowMillis;
+    }
+    batch.set(payRef, payPayload);
+
+    // Increment shop invoice sequence (strictly { nextInvoiceSeq, updatedAt } for Staff rule compliance)
+    batch.update(doc(db, "shops", shopId), {
+      nextInvoiceSeq: nextSeq + 1,
+      updatedAt: serverTimestamp(),
+    });
+
+    // Update linked customer lifetime totals
+    if (selectedCustomer) {
+      batch.update(doc(db, "customers", selectedCustomer.id), {
+        totalPurchases: Math.round(((Number(selectedCustomer.totalPurchases) || 0) + summary.finalTotal) * 100) / 100,
+        purchaseCount: Math.round((Number(selectedCustomer.purchaseCount) || 0) + 1),
+        lastPurchaseMillis: nowMillis,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    await batch.commit();
+
+    // Reset cart for next customer
+    state.posCart = [];
+    state.posDiscountInr = 0;
+    state.posCustomerId = "";
+    state.posPaymentMethod = "CASH";
+    playPosBeep(false);
+    renderPosTab();
+    renderAllBadges();
+    showToast(`Bill ${invoiceNumber} saved! (${formatInr(summary.finalTotal)})`);
+
+    // Show instant thermal print & WhatsApp receipt modal
+    openPostSaleReceiptModal({ id: saleId, ...salePayload, createdAt: nowMillis }, createdItemsForReceipt);
+  } catch (err) {
+    console.error("POS checkout failed:", err);
+    playPosBeep(true);
+    showToast(err?.message || "Could not complete sale. Please try again.", true);
+  } finally {
+    state.posSubmitting = false;
+    renderPosCart();
+  }
+}
+
+function buildWhatsAppReceiptUrl(sale, items) {
+  const shop = state.activeShop || {};
+  const lines = [
+    `*${(shop.shopName || "My Merchant").toUpperCase()}*`,
+    `Bill No: ${sale.invoiceNumber || sale.id}`,
+    `Date: ${formatDateTime(toMillis(sale.createdAt) || Date.now())}`,
+    `Payment: ${sale.paymentMethod === "QR" ? "UPI / QR" : "Cash"}`,
+    "------------------------",
+    ...items.map((li) => `${li.productName} x${li.quantity} = ₹${(Number(li.lineTotal) || 0).toFixed(2)}`),
+    "------------------------",
+    ...(Number(sale.totalDiscount) > 0 ? [`Discount: -₹${Number(sale.totalDiscount).toFixed(2)}`] : []),
+    `*Grand Total: ₹${(Number(sale.finalTotal) || 0).toFixed(2)}*`,
+    "",
+    "Thank you for shopping with us!",
+  ];
+  const digits = String(sale.customerMobile || "").replace(/\D/g, "");
+  const phonePrefix = digits.length === 10 ? `91${digits}` : digits.length >= 11 ? digits : "";
+  return `https://wa.me/${phonePrefix}?text=${encodeURIComponent(lines.join("\n"))}`;
+}
+
+function openPostSaleReceiptModal(sale, items) {
+  const waUrl = buildWhatsAppReceiptUrl(sale, items);
+  const defaultWidth = Number(state.activeShop?.receiptPaperWidthMm) === 58 ? 58 : 80;
+  const rows = items
+    .map(
+      (i) => `
+      <tr>
+        <td><strong>${escapeHtml(i.productName)}</strong> <span style="color:var(--text-muted)">${escapeHtml([i.size, i.colour].filter(Boolean).join("/"))}</span></td>
+        <td>${formatNumber(i.quantity)}</td>
+        <td>${formatInr(i.finalUnitPrice)}</td>
+        <td><strong>${formatInr(i.lineTotal)}</strong></td>
+      </tr>
+    `
+    )
+    .join("");
+
+  openModal(
+    `Sale Complete — ${sale.invoiceNumber}`,
+    `
+      <div class="pos-receipt-success-banner">
+        <div>
+          <strong style="color:#059669;display:block;font-size:0.94rem;">Bill Saved &amp; Stock Updated ✓</strong>
+          <span style="font-size:0.78rem;color:var(--text-secondary);">Synced live to Android App &amp; Cloud Firestore</span>
+        </div>
+        <strong style="font-size:1.15rem;color:var(--brand-primary);">${formatInr(sale.finalTotal)}</strong>
+      </div>
+
+      <div class="invoice-print-bar">
+        <div>
+          <strong style="font-size:0.86rem;display:block;">Instant Receipt Actions</strong>
+          <span style="font-size:0.75rem;color:var(--text-secondary);">Print on thermal roll or share directly on WhatsApp</span>
+        </div>
+        <div class="invoice-print-actions">
+          <button type="button" id="pos-print-80-btn" class="${defaultWidth === 80 ? "btn-green" : "btn-outline"} btn-xs">Print 80mm</button>
+          <button type="button" id="pos-print-58-btn" class="${defaultWidth === 58 ? "btn-green" : "btn-outline"} btn-xs">Print 58mm</button>
+          <a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="btn-outline btn-xs" style="text-decoration:none;">WhatsApp Bill</a>
+        </div>
+      </div>
+
+      <div class="kv-list">
+        <div class="kv-row"><span class="kv-label">Bill Number</span><span class="kv-val mono">${escapeHtml(sale.invoiceNumber)}</span></div>
+        <div class="kv-row"><span class="kv-label">Customer</span><span class="kv-val">${escapeHtml(sale.customerName || "Walk-in")} ${sale.customerMobile ? `(${escapeHtml(sale.customerMobile)})` : ""}</span></div>
+        <div class="kv-row"><span class="kv-label">Payment</span><span class="kv-val">${sale.paymentMethod === "QR" ? "UPI / QR (Received)" : "Cash"}</span></div>
+        ${Number(sale.totalDiscount) > 0 ? `<div class="kv-row"><span class="kv-label">Discount</span><span class="kv-val">-${formatInr(sale.totalDiscount)}</span></div>` : ""}
+      </div>
+
+      <div class="table-scroll">
+        <table class="erp-table">
+          <thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th>Total</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+
+      <div style="margin-top:14px;display:flex;justify-content:flex-end;">
+        <button type="button" id="pos-new-bill-done-btn" class="btn-green">Start Next Bill &rarr;</button>
+      </div>
+    `
+  );
+
+  $("pos-print-80-btn")?.addEventListener("click", () => printThermalReceiptFromWeb(sale, items, 80));
+  $("pos-print-58-btn")?.addEventListener("click", () => printThermalReceiptFromWeb(sale, items, 58));
+  $("pos-new-bill-done-btn")?.addEventListener("click", () => {
+    closeModal();
+    setTimeout(() => $("pos-barcode-input")?.focus(), 60);
+  });
+}
+
+// ============================================================================
+// TAB 12: COUNTER STAFF PROFILE
+// ============================================================================
+function renderStaffProfileTab() {
+  const wrap = $("staff-profile-wrap");
+  if (!wrap) return;
+  const m = state.activeStaffMember || {};
+  const shop = state.activeShop || {};
+  const user = state.user || {};
+
+  const staffName = getStaffName(m) || user.displayName || "Counter Staff";
+  const staffMobile = getStaffMobile(m) || "—";
+  const staffEmail = getStaffEmail(m) || user.email || "—";
+  const imgSrc = base64ToImgSrc(m.photoBase64) || user.photoURL || "";
+
+  const completed = state.sales.filter((s) => s.status !== "REFUNDED");
+  const todayStart = startOfTodayMillis();
+  const todaySales = completed.filter((s) => toMillis(s.createdAt) >= todayStart);
+  const todayTotal = todaySales.reduce((a, s) => a + (Number(s.finalTotal) || 0), 0);
+  const allTotal = completed.reduce((a, s) => a + (Number(s.finalTotal) || 0), 0);
+  const cashTotal = completed.filter((s) => !isUpiPaymentMethod(s.paymentMethod)).reduce((a, s) => a + (Number(s.finalTotal) || 0), 0);
+  const upiTotal = completed.filter((s) => isUpiPaymentMethod(s.paymentMethod)).reduce((a, s) => a + (Number(s.finalTotal) || 0), 0);
+
+  wrap.innerHTML = `
+    <section class="erp-card">
+      <div class="card-header compact">
+        <h2 class="card-title-upper">COUNTER STAFF IDENTITY</h2>
+        <span class="status-pill status-completed">Active Counter</span>
+      </div>
+      <div class="staff-profile-hero">
+        <div class="staff-profile-avatar">
+          ${imgSrc ? `<img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(staffName)}" referrerpolicy="no-referrer" />` : escapeHtml(initialsOf(staffName))}
+        </div>
+        <div>
+          <div style="font-size:1.15rem;font-weight:800;">${escapeHtml(staffName)}</div>
+          <div style="font-size:0.84rem;color:var(--text-secondary);">Staff ID: <span class="mono">${escapeHtml(m.staffCode || "STAFF")}</span></div>
+          <div style="font-size:0.8rem;color:var(--text-muted);">${escapeHtml(staffEmail)}</div>
+        </div>
+      </div>
+      <div class="kv-list">
+        <div class="kv-row"><span class="kv-label">Connected Shop</span><span class="kv-val">${escapeHtml(shop.shopName || "—")}</span></div>
+        <div class="kv-row"><span class="kv-label">Shop Owner</span><span class="kv-val">${escapeHtml(shop.ownerName || "—")}</span></div>
+        <div class="kv-row"><span class="kv-label">Staff Mobile</span><span class="kv-val">${escapeHtml(staffMobile)}</span></div>
+        <div class="kv-row"><span class="kv-label">Max Bill Discount</span><span class="kv-val">${getPosMaxDiscountPct()}%</span></div>
+        <div class="kv-row"><span class="kv-label">Counter Permissions</span><span class="kv-val">POS Billing, My Sales, Profile</span></div>
+      </div>
+      <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;">
+        <button type="button" id="staff-profile-goto-pos-btn" class="btn-green">Open POS Billing</button>
+        <button type="button" id="staff-profile-signout-btn" class="btn-outline" style="color:var(--danger-text);border-color:var(--danger-border);">Sign Out</button>
+      </div>
+    </section>
+
+    <section class="erp-card">
+      <div class="card-header compact">
+        <h2 class="card-title-upper">MY BILLING PERFORMANCE</h2>
+      </div>
+      <div class="mini-kpi-row" style="grid-template-columns:repeat(2,minmax(0,1fr));">
+        <div class="mini-kpi-card"><div class="mini-kpi-label">Today's Sales</div><div class="mini-kpi-val">${formatInr(todayTotal)}</div></div>
+        <div class="mini-kpi-card"><div class="mini-kpi-label">Today's Bills</div><div class="mini-kpi-val">${formatNumber(todaySales.length)}</div></div>
+        <div class="mini-kpi-card"><div class="mini-kpi-label">Total Revenue</div><div class="mini-kpi-val">${formatInr(allTotal)}</div></div>
+        <div class="mini-kpi-card"><div class="mini-kpi-label">Total Bills</div><div class="mini-kpi-val">${formatNumber(completed.length)}</div></div>
+        <div class="mini-kpi-card"><div class="mini-kpi-label">Cash Collected</div><div class="mini-kpi-val">${formatInr(cashTotal)}</div></div>
+        <div class="mini-kpi-card"><div class="mini-kpi-label">UPI Collected</div><div class="mini-kpi-val">${formatInr(upiTotal)}</div></div>
+      </div>
+    </section>
+  `;
+
+  $("staff-profile-goto-pos-btn")?.addEventListener("click", () => switchTab("pos"));
+  $("staff-profile-signout-btn")?.addEventListener("click", handleSignOut);
 }
 
 // ============================================================================
@@ -4609,9 +6335,11 @@ function renderGlobalSearchDropdown() {
     )
     .slice(0, 4);
 
+  const isStaffSession = state.sessionRole === "STAFF";
   const sections = [];
 
   if (matchedProducts.length > 0) {
+    const targetTab = isStaffSession ? "pos" : "products";
     sections.push(`
       <div class="search-results-group">
         <div class="search-group-head"><span>Products &amp; Stock</span><span>${matchedProducts.length}</span></div>
@@ -4621,7 +6349,7 @@ function renderGlobalSearchDropdown() {
             const stock = pVars.reduce((a, v) => a + Math.max(0, Number(v.quantity) || 0), 0);
             const price = pVars.length ? Number(pVars[0].sellingPrice) || Number(p.defaultSellingPrice) || 0 : Number(p.defaultSellingPrice) || 0;
             return `
-              <button type="button" class="search-result-item" data-search-action="tab" data-target-tab="products" data-set-query="${escapeHtml(p.name || raw)}">
+              <button type="button" class="search-result-item" data-search-action="tab" data-target-tab="${targetTab}" data-set-query="${escapeHtml(p.name || raw)}">
                 <div class="search-result-main">
                   <div class="search-result-title">${escapeHtml(p.name || "Product")}</div>
                   <div class="search-result-sub">${escapeHtml(p.category || "Item")} • ${formatNumber(stock)} in stock</div>
@@ -4638,7 +6366,7 @@ function renderGlobalSearchDropdown() {
   if (matchedSales.length > 0) {
     sections.push(`
       <div class="search-results-group">
-        <div class="search-group-head"><span>Bills &amp; Invoices</span><span>${matchedSales.length}</span></div>
+        <div class="search-group-head"><span>${isStaffSession ? "My Bills" : "Bills &amp; Invoices"}</span><span>${matchedSales.length}</span></div>
         ${matchedSales
           .map((s) => {
             const billNo = s.invoiceNumber ? (s.invoiceNumber.startsWith("#") ? s.invoiceNumber : `#${s.invoiceNumber}`) : "#BILL";
@@ -4658,7 +6386,7 @@ function renderGlobalSearchDropdown() {
     `);
   }
 
-  if (matchedStaff.length > 0) {
+  if (!isStaffSession && matchedStaff.length > 0) {
     sections.push(`
       <div class="search-results-group">
         <div class="search-group-head"><span>Staff Members</span><span>${matchedStaff.length}</span></div>
@@ -4682,7 +6410,7 @@ function renderGlobalSearchDropdown() {
     `);
   }
 
-  if (matchedCustomers.length > 0) {
+  if (!isStaffSession && matchedCustomers.length > 0) {
     sections.push(`
       <div class="search-results-group">
         <div class="search-group-head"><span>Customers</span><span>${matchedCustomers.length}</span></div>
@@ -4704,7 +6432,7 @@ function renderGlobalSearchDropdown() {
     `);
   }
 
-  if (matchedSuppliers.length > 0) {
+  if (!isStaffSession && matchedSuppliers.length > 0) {
     sections.push(`
       <div class="search-results-group">
         <div class="search-group-head"><span>Suppliers</span><span>${matchedSuppliers.length}</span></div>
@@ -4831,11 +6559,100 @@ $("inv-alert-box-btn").addEventListener("click", () => {
 });
 
 $("notif-bell-btn").addEventListener("click", openStockAlertsModal);
+$("quick-pos-btn")?.addEventListener("click", () => switchTab("pos"));
 $("quick-barcode-btn").addEventListener("click", () => switchTab("barcodes"));
 $("quick-export-btn").addEventListener("click", exportSalesCsv);
 $("quick-settings-btn").addEventListener("click", () => switchTab("settings"));
 $("export-sales-csv-btn").addEventListener("click", exportSalesCsv);
 $("reports-export-btn").addEventListener("click", exportSalesCsv);
+
+// Auth Role Switcher & Staff Activation Events
+setAuthRoleMode(state.authRole);
+$("auth-role-tabs")?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-auth-role]");
+  if (!btn) return;
+  setAuthRoleMode(btn.dataset.authRole);
+});
+$("staff-activation-form")?.addEventListener("submit", handleStaffActivationSubmit);
+$("staff-act-switch-owner-btn")?.addEventListener("click", () => {
+  setAuthRoleMode("OWNER");
+  if (state.user) {
+    openCreateShopOnboarding(state.user);
+  } else {
+    showScreen("auth");
+  }
+});
+$("staff-act-signout-btn")?.addEventListener("click", handleSignOut);
+
+// Live Barcode POS Billing Events
+$("pos-barcode-input")?.addEventListener("input", (e) => {
+  state.posSearch = (e.target.value || "").trim();
+  $("pos-barcode-clear-btn")?.classList.toggle("hidden", !state.posSearch);
+  renderPosCatalog();
+});
+$("pos-barcode-input")?.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    handlePosBarcodeSubmit(e.target.value, false);
+  }
+});
+$("pos-barcode-clear-btn")?.addEventListener("click", () => {
+  state.posSearch = "";
+  const inp = $("pos-barcode-input");
+  if (inp) {
+    inp.value = "";
+    inp.focus();
+  }
+  $("pos-barcode-clear-btn")?.classList.add("hidden");
+  renderPosCatalog();
+});
+$("pos-barcode-add-btn")?.addEventListener("click", () => {
+  handlePosBarcodeSubmit($("pos-barcode-input")?.value || "", false);
+});
+$("pos-sound-toggle-btn")?.addEventListener("click", () => {
+  state.posSoundEnabled = !state.posSoundEnabled;
+  const btn = $("pos-sound-toggle-btn");
+  if (btn) btn.textContent = state.posSoundEnabled ? "Sound: ON" : "Sound: OFF";
+  if (state.posSoundEnabled) playPosBeep(false);
+});
+$("pos-camera-toggle-btn")?.addEventListener("click", startPosCameraScanner);
+$("pos-camera-stop-btn")?.addEventListener("click", stopPosCameraScanner);
+$("pos-clear-cart-btn")?.addEventListener("click", () => {
+  if (state.posCart.length === 0) return;
+  state.posCart = [];
+  state.posDiscountInr = 0;
+  renderPosCart();
+  renderPosCatalog();
+  renderAllBadges();
+  showToast("Cart cleared");
+});
+$("pos-customer-select")?.addEventListener("change", (e) => {
+  state.posCustomerId = e.target.value || "";
+});
+$("pos-quick-customer-toggle")?.addEventListener("click", () => {
+  const box = $("pos-quick-customer-form");
+  if (!box) return;
+  box.classList.toggle("hidden");
+  if (!box.classList.contains("hidden")) {
+    setTimeout(() => $("pos-new-cust-name")?.focus(), 40);
+  }
+});
+$("pos-new-cust-cancel")?.addEventListener("click", () => {
+  $("pos-quick-customer-form")?.classList.add("hidden");
+});
+$("pos-new-cust-save")?.addEventListener("click", handlePosQuickAddCustomer);
+$("pos-discount-input")?.addEventListener("input", (e) => {
+  const raw = Math.max(0, Number(e.target.value) || 0);
+  state.posDiscountInr = raw;
+  renderPosCart();
+});
+$("pos-payment-tabs")?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-pay-method]");
+  if (!btn) return;
+  state.posPaymentMethod = btn.dataset.payMethod === "QR" ? "QR" : "CASH";
+  renderPosCart();
+});
+$("pos-complete-sale-btn")?.addEventListener("click", handlePosCompleteSale);
 
 $("detail-modal-close").addEventListener("click", closeModal);
 $("detail-modal-backdrop").addEventListener("click", (e) => {

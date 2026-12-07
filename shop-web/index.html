@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261206-2" />
+  <link rel="stylesheet" href="./styles.css?v=20261207-1" />
   <script>
     (function () {
       try {
@@ -48,11 +48,17 @@
       <div class="auth-logo-box">
         <img src="./my-merchant-logo.png" alt="My Merchant Logo" />
       </div>
-      <div class="auth-eyebrow">OWNER WEB DASHBOARD</div>
+      <div class="auth-eyebrow" id="auth-role-eyebrow">OWNER &amp; STAFF WEB PORTAL</div>
       <h1 class="auth-title">My Merchant</h1>
       <p class="auth-tagline">Complete Business Management</p>
-      <p class="auth-desc">
-        Sign in with your Shop Owner Google account to access live sales analytics, stock inventory, staff performance, and business reports in real time.
+
+      <div class="mode-switcher-tabs auth-role-switcher" id="auth-role-tabs" role="tablist" aria-label="Choose login role">
+        <button type="button" class="mode-tab-btn active" data-auth-role="OWNER" role="tab" aria-selected="true">Shop Owner</button>
+        <button type="button" class="mode-tab-btn" data-auth-role="STAFF" role="tab" aria-selected="false">Counter Staff</button>
+      </div>
+
+      <p class="auth-desc" id="auth-role-desc">
+        Sign in with your Shop Owner Google account to access live POS billing, sales analytics, stock inventory, staff performance, and business reports in real time.
       </p>
 
       <div id="auth-error-box" class="alert-box alert-danger hidden" role="alert"></div>
@@ -87,19 +93,21 @@
         <span id="owner-signin-label">Shop Owner Login</span>
       </button>
 
-      <div class="auth-divider"><span>New to My Merchant?</span></div>
+      <div id="owner-create-shop-wrap">
+        <div class="auth-divider"><span>New to My Merchant?</span></div>
 
-      <button type="button" id="owner-create-shop-signin-btn" class="btn-create-shop-secondary">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"></path>
-          <path d="M4 12v8a2 2 0 0 0 2 2h7"></path>
-          <path d="M2 7h20"></path>
-          <path d="M19 15v6"></path>
-          <path d="M16 18h6"></path>
-        </svg>
-        <span id="owner-create-shop-label">Create New Shop Account</span>
-      </button>
-      <p class="auth-sub-note">First-time shop owners can sign up with Google and launch their shop right here.</p>
+        <button type="button" id="owner-create-shop-signin-btn" class="btn-create-shop-secondary">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"></path>
+            <path d="M4 12v8a2 2 0 0 0 2 2h7"></path>
+            <path d="M2 7h20"></path>
+            <path d="M19 15v6"></path>
+            <path d="M16 18h6"></path>
+          </svg>
+          <span id="owner-create-shop-label">Create New Shop Account</span>
+        </button>
+        <p class="auth-sub-note">First-time shop owners can sign up with Google and launch their shop right here.</p>
+      </div>
 
       <div class="auth-powered-footer">
         <img src="./sarfu-tech-logo.png" alt="Sarfu Tech" class="auth-sarfu-logo" />
@@ -220,6 +228,78 @@
   </main>
 
   <!-- ===================================================================== -->
+  <!-- STAFF ACTIVATION SCREEN (Zero-Trust Invite Code Flow)                 -->
+  <!-- ===================================================================== -->
+  <main id="staff-activation-screen" class="auth-screen hidden">
+    <button type="button" class="auth-theme-toggle theme-toggle-trigger" title="Toggle Dark / Light Mode" aria-label="Toggle Dark or Light Mode">
+      <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="4"></circle>
+        <path d="M12 2v2"></path><path d="M12 20v2"></path>
+        <path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path>
+        <path d="M2 12h2"></path><path d="M20 12h2"></path>
+        <path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path>
+      </svg>
+      <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+      </svg>
+    </button>
+
+    <section class="auth-card">
+      <div class="auth-logo-box compact-logo">
+        <img src="./my-merchant-logo.png" alt="My Merchant Logo" />
+      </div>
+      <div class="auth-eyebrow">COUNTER STAFF ACTIVATION</div>
+      <h2 class="auth-title" style="font-size:1.45rem;">Enter Shop Invite Code</h2>
+      <p class="auth-desc" style="margin-bottom:10px;">
+        Signed in as <strong id="staff-act-email"></strong>. Enter the Invite Code generated by your Shop Owner to activate your POS counter access.
+      </p>
+
+      <div id="staff-act-error-box" class="alert-box alert-danger hidden" role="alert"></div>
+
+      <form id="staff-activation-form" class="erp-form" novalidate style="text-align:left;">
+        <div class="form-field">
+          <label for="staff-invite-code-input">Staff Invite Code <span class="req">*</span></label>
+          <input type="text" id="staff-invite-code-input" class="mono" maxlength="24" required autocomplete="off" placeholder="e.g. MM482910" style="text-transform:uppercase;letter-spacing:0.08em;font-weight:700;" />
+          <div class="field-hint">Your signed-in Google email must match the email entered by your Shop Owner.</div>
+        </div>
+        <button type="submit" id="staff-activate-submit-btn" class="btn-google-signin" style="margin-top:6px;">
+          <span id="staff-activate-submit-label">Activate Staff Counter</span>
+        </button>
+      </form>
+
+      <div class="lock-secondary-actions" style="margin-top:14px;">
+        <button type="button" id="staff-act-switch-owner-btn" class="btn-outline" style="flex:1;">Switch to Owner Mode</button>
+        <button type="button" id="staff-act-signout-btn" class="btn-outline" style="flex:1;">Sign Out</button>
+      </div>
+      <div class="auth-powered-footer">
+        <span>Powered By <strong>Sarfu Tech</strong></span>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- REAL-TIME ADMIN LOCK / MAINTENANCE / SUSPENDED GATE                   -->
+  <!-- ===================================================================== -->
+  <main id="access-lock-screen" class="auth-screen hidden">
+    <button type="button" class="auth-theme-toggle theme-toggle-trigger" title="Toggle Dark / Light Mode" aria-label="Toggle Dark or Light Mode">
+      <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="4"></circle>
+        <path d="M12 2v2"></path><path d="M12 20v2"></path>
+        <path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path>
+        <path d="M2 12h2"></path><path d="M20 12h2"></path>
+        <path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path>
+      </svg>
+      <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+      </svg>
+    </button>
+
+    <section id="access-lock-card" class="auth-card lock-gate-card">
+      <div id="lock-gate-body"></div>
+    </section>
+  </main>
+
+  <!-- ===================================================================== -->
   <!-- ACCESS BLOCKED / NO SHOP FOUND VIEW                                   -->
   <!-- ===================================================================== -->
   <main id="blocked-screen" class="auth-screen hidden">
@@ -227,9 +307,9 @@
       <div class="auth-logo-box">
         <img src="./my-merchant-logo.png" alt="My Merchant Logo" />
       </div>
-      <h2 id="blocked-title" class="auth-title" style="font-size: 1.45rem;">Owner Access Only</h2>
+      <h2 id="blocked-title" class="auth-title" style="font-size: 1.45rem;">Access Restricted</h2>
       <p id="blocked-message" class="auth-desc">
-        This web dashboard is strictly available to registered Shop Owners. Please sign in with the Google account linked to your My Merchant shop.
+        Please sign in with the Google account linked to your My Merchant shop.
       </p>
       <button type="button" id="blocked-signout-btn" class="btn-google-signin">
         Sign Out &amp; Switch Account
@@ -263,7 +343,7 @@
       </div>
 
       <nav class="sidebar-nav" id="sidebar-nav">
-        <button type="button" class="nav-link active" data-tab="dashboard">
+        <button type="button" class="nav-link active" data-tab="dashboard" data-roles="OWNER">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
             <polyline points="9 22 9 12 15 12 15 22"></polyline>
@@ -271,17 +351,32 @@
           <span>Dashboard</span>
         </button>
 
-        <button type="button" class="nav-link" data-tab="sales">
+        <button type="button" class="nav-link" data-tab="pos" data-roles="OWNER,STAFF">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
+            <path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
+            <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path>
+            <path d="M7 21H5a2 2 0 0 1-2-2v-2"></path>
+            <path d="M7 12h10"></path>
+            <path d="M8 8v8"></path>
+            <path d="M12 8v8"></path>
+            <path d="M16 8v8"></path>
+          </svg>
+          <span>POS Billing</span>
+          <span id="nav-pos-cart-badge" class="nav-pill-badge hidden">0</span>
+        </button>
+
+        <button type="button" class="nav-link" data-tab="sales" data-roles="OWNER,STAFF">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"></path>
             <path d="M8 7h8"></path>
             <path d="M8 11h8"></path>
             <path d="M8 15h5"></path>
           </svg>
-          <span>POS / Sales</span>
+          <span id="nav-sales-label">Sales History</span>
         </button>
 
-        <button type="button" class="nav-link" data-tab="products">
+        <button type="button" class="nav-link" data-tab="products" data-roles="OWNER">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
             <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
@@ -291,7 +386,7 @@
           <span>Products</span>
         </button>
 
-        <button type="button" class="nav-link" data-tab="inventory">
+        <button type="button" class="nav-link" data-tab="inventory" data-roles="OWNER">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"></path>
             <path d="m3.3 7 8.7 5 8.7-5"></path>
@@ -301,7 +396,7 @@
           <span id="nav-lowstock-badge" class="nav-pill-badge hidden">0</span>
         </button>
 
-        <button type="button" class="nav-link" data-tab="barcodes">
+        <button type="button" class="nav-link" data-tab="barcodes" data-roles="OWNER">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M3 5v14"></path>
             <path d="M7 5v14"></path>
@@ -313,7 +408,7 @@
           <span>Barcode Print</span>
         </button>
 
-        <button type="button" class="nav-link" data-tab="purchase">
+        <button type="button" class="nav-link" data-tab="purchase" data-roles="OWNER">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="8" cy="21" r="1"></circle>
             <circle cx="19" cy="21" r="1"></circle>
@@ -322,7 +417,7 @@
           <span>Purchase</span>
         </button>
 
-        <button type="button" class="nav-link" data-tab="staff">
+        <button type="button" class="nav-link" data-tab="staff" data-roles="OWNER">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
             <circle cx="9" cy="7" r="4"></circle>
@@ -332,7 +427,7 @@
           <span>Staff</span>
         </button>
 
-        <button type="button" class="nav-link" data-tab="customers">
+        <button type="button" class="nav-link" data-tab="customers" data-roles="OWNER">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
             <circle cx="9" cy="7" r="4"></circle>
@@ -342,7 +437,7 @@
           <span>Customers</span>
         </button>
 
-        <button type="button" class="nav-link" data-tab="suppliers">
+        <button type="button" class="nav-link" data-tab="suppliers" data-roles="OWNER">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"></path>
             <path d="M15 18H9"></path>
@@ -353,7 +448,7 @@
           <span>Suppliers</span>
         </button>
 
-        <button type="button" class="nav-link" data-tab="reports">
+        <button type="button" class="nav-link" data-tab="reports" data-roles="OWNER">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M3 3v18h18"></path>
             <path d="M18 17V9"></path>
@@ -363,7 +458,7 @@
           <span>Reports</span>
         </button>
 
-        <button type="button" class="nav-link" data-tab="settings">
+        <button type="button" class="nav-link" data-tab="settings" data-roles="OWNER">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="3"></circle>
             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1Z"></path>
@@ -371,12 +466,20 @@
           <span>Settings</span>
         </button>
 
-        <button type="button" class="nav-link" data-tab="subscription">
+        <button type="button" class="nav-link" data-tab="subscription" data-roles="OWNER">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="2" y="5" width="20" height="14" rx="2"></rect>
             <line x1="2" y1="10" x2="22" y2="10"></line>
           </svg>
           <span>Subscription</span>
+        </button>
+
+        <button type="button" class="nav-link hidden" data-tab="staff-profile" data-roles="STAFF">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path>
+            <circle cx="12" cy="7" r="4"></circle>
+          </svg>
+          <span>My Profile</span>
         </button>
       </nav>
 
@@ -432,14 +535,26 @@
               </svg>
             </button>
 
-            <button type="button" id="quick-add-product-btn" class="topbar-icon-btn topbar-primary-btn keep-mobile" title="Add Product (Scan or Manual)" aria-label="Add Product">
+            <button type="button" id="quick-pos-btn" class="topbar-icon-btn topbar-primary-btn keep-mobile" title="Open Live Barcode POS Billing" aria-label="Open POS Billing">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
+                <path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
+                <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path>
+                <path d="M7 21H5a2 2 0 0 1-2-2v-2"></path>
+                <path d="M8 8v8"></path>
+                <path d="M12 8v8"></path>
+                <path d="M16 8v8"></path>
+              </svg>
+            </button>
+
+            <button type="button" id="quick-add-product-btn" class="topbar-icon-btn keep-mobile owner-only-el" title="Add Product (Scan or Manual)" aria-label="Add Product">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round">
                 <line x1="12" y1="5" x2="12" y2="19"></line>
                 <line x1="5" y1="12" x2="19" y2="12"></line>
               </svg>
             </button>
 
-            <button type="button" id="notif-bell-btn" class="topbar-icon-btn keep-mobile" title="Stock &amp; Business Alerts" aria-label="Alerts">
+            <button type="button" id="notif-bell-btn" class="topbar-icon-btn keep-mobile owner-only-el" title="Stock &amp; Business Alerts" aria-label="Alerts">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
                 <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
@@ -447,13 +562,13 @@
               <span id="notif-dot" class="notif-dot hidden"></span>
             </button>
 
-            <button type="button" id="quick-barcode-btn" class="topbar-icon-btn" title="Barcode Print Studio" aria-label="Barcode Print Studio">
+            <button type="button" id="quick-barcode-btn" class="topbar-icon-btn owner-only-el" title="Barcode Print Studio" aria-label="Barcode Print Studio">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
                 <path d="M3 5v14"></path><path d="M7 5v14"></path><path d="M11 5v14"></path><path d="M15 5v14"></path><path d="M19 5v14"></path>
               </svg>
             </button>
 
-            <button type="button" id="quick-export-btn" class="topbar-icon-btn" title="Export Sales CSV" aria-label="Export CSV">
+            <button type="button" id="quick-export-btn" class="topbar-icon-btn owner-only-el" title="Export Sales CSV" aria-label="Export CSV">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                 <polyline points="7 10 12 15 17 10"></polyline>
@@ -461,7 +576,7 @@
               </svg>
             </button>
 
-            <button type="button" id="quick-settings-btn" class="topbar-icon-btn" title="Shop Settings" aria-label="Settings">
+            <button type="button" id="quick-settings-btn" class="topbar-icon-btn owner-only-el" title="Shop Settings" aria-label="Settings">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="12" cy="12" r="3"></circle>
                 <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"></path>
@@ -469,7 +584,7 @@
             </button>
           </div>
 
-          <div class="shop-selector-wrap">
+          <div class="shop-selector-wrap owner-only-el">
             <span class="selector-micro-label">Shop Selector</span>
             <select id="shop-selector" class="shop-selector-input" aria-label="Select shop">
               <option value="">Main Branch</option>
@@ -480,7 +595,7 @@
             <button type="button" id="owner-profile-btn" class="owner-profile-btn" aria-haspopup="true" aria-expanded="false">
               <div id="owner-avatar" class="owner-avatar">O</div>
               <div class="owner-profile-meta">
-                <span class="owner-role-label">Owner</span>
+                <span class="owner-role-label" id="owner-role-badge-label">Owner</span>
                 <span id="owner-name-label" class="owner-name-val">Profile</span>
               </div>
               <svg class="chevron-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -493,8 +608,9 @@
                 <div id="dropdown-owner-name" class="dropdown-name">Shop Owner</div>
                 <div id="dropdown-owner-email" class="dropdown-email"></div>
               </div>
-              <button type="button" class="dropdown-item" data-jump-tab="settings">Shop Settings</button>
-              <button type="button" class="dropdown-item" data-jump-tab="subscription">Plan &amp; Subscription</button>
+              <button type="button" class="dropdown-item owner-only-el" data-jump-tab="settings">Shop Settings</button>
+              <button type="button" class="dropdown-item owner-only-el" data-jump-tab="subscription">Plan &amp; Subscription</button>
+              <button type="button" class="dropdown-item staff-only-el hidden" data-jump-tab="staff-profile">My Staff Profile</button>
               <button type="button" id="dropdown-support-btn" class="dropdown-item support-open-trigger">Help &amp; Support</button>
               <button type="button" id="dropdown-theme-btn" class="dropdown-item theme-toggle-trigger">Switch Dark / Light Mode</button>
               <div class="dropdown-divider"></div>
@@ -702,22 +818,165 @@
         </section>
 
         <!-- =============================================================== -->
-        <!-- TAB 2: POS / SALES                                              -->
+        <!-- TAB 1B: LIVE BARCODE POS BILLING (Owner & Counter Staff)        -->
+        <!-- =============================================================== -->
+        <section id="tab-pos" class="tab-panel">
+          <div class="section-header-bar">
+            <div>
+              <h1 class="page-heading">Live Barcode POS Billing</h1>
+              <p class="page-sub" id="pos-header-sub">Scan barcodes with camera or USB/Bluetooth scanner, search catalog, and generate instant bills.</p>
+            </div>
+            <div class="toolbar-controls">
+              <button type="button" id="pos-sound-toggle-btn" class="btn-outline" title="Toggle Scanner Beep Sound">Sound: ON</button>
+              <button type="button" id="pos-camera-toggle-btn" class="btn-green">Start Camera Scan</button>
+            </div>
+          </div>
+
+          <div class="pos-workspace-grid">
+            <!-- LEFT: SCANNER + QUICK PRODUCT FINDER -->
+            <div class="pos-left-col">
+              <section class="erp-card pos-scanner-panel">
+                <div class="pos-scan-input-bar">
+                  <div class="pos-scan-input-wrap">
+                    <svg class="pos-scan-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                      <path d="M3 5v14"></path><path d="M7 5v14"></path><path d="M11 5v14"></path><path d="M15 5v14"></path><path d="M19 5v14"></path>
+                    </svg>
+                    <input
+                      type="text"
+                      id="pos-barcode-input"
+                      autocomplete="off"
+                      placeholder="Scan with USB/BT barcode gun or search product / SKU..."
+                      aria-label="Scan barcode or search product"
+                    />
+                    <button type="button" id="pos-barcode-clear-btn" class="search-clear-btn hidden" aria-label="Clear search">&times;</button>
+                  </div>
+                  <button type="button" id="pos-barcode-add-btn" class="btn-green">Add / Scan</button>
+                </div>
+
+                <!-- Live Camera Viewport (Hidden until started) -->
+                <div id="pos-camera-card" class="pos-camera-card hidden">
+                  <div class="scanner-camera-head" style="margin-bottom:8px;">
+                    <div>
+                      <strong>Live POS Camera Scanner</strong>
+                      <div id="pos-camera-status" class="scanner-status-text">Point camera at product barcode to add directly to cart.</div>
+                    </div>
+                    <button type="button" id="pos-camera-stop-btn" class="btn-outline btn-xs">Stop Camera</button>
+                  </div>
+                  <div id="pos-camera-viewport-wrap" class="camera-viewport-wrap">
+                    <video id="pos-camera-video" playsinline muted></video>
+                    <div id="pos-camera-html5-region" class="camera-html5-region" hidden></div>
+                    <div class="camera-scan-reticle" aria-hidden="true">
+                      <span class="reticle-corner tl"></span>
+                      <span class="reticle-corner tr"></span>
+                      <span class="reticle-corner bl"></span>
+                      <span class="reticle-corner br"></span>
+                      <span class="reticle-laser"></span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="pos-catalog-head">
+                  <span id="pos-catalog-count" class="selector-micro-label">AVAILABLE PRODUCTS</span>
+                  <div class="pill-filter-group" id="pos-category-pills"></div>
+                </div>
+
+                <div id="pos-catalog-grid" class="pos-catalog-grid">
+                  <div class="empty-mini">Loading shop catalog...</div>
+                </div>
+              </section>
+            </div>
+
+            <!-- RIGHT: LIVE CART, CUSTOMER & CHECKOUT -->
+            <div class="pos-right-col">
+              <section class="erp-card pos-cart-card">
+                <div class="card-header compact">
+                  <div style="display:flex;align-items:center;gap:8px;">
+                    <h2 class="card-title-upper">CURRENT BILL</h2>
+                    <span id="pos-cart-count-pill" class="status-pill status-completed">0 items</span>
+                  </div>
+                  <button type="button" id="pos-clear-cart-btn" class="link-btn" style="color:var(--danger-text);">Clear</button>
+                </div>
+
+                <!-- Customer Picker -->
+                <div class="pos-customer-bar">
+                  <div style="flex:1;min-width:0;">
+                    <label for="pos-customer-select" class="selector-micro-label" style="display:block;margin-bottom:4px;">CUSTOMER</label>
+                    <select id="pos-customer-select" class="erp-select" style="width:100%;">
+                      <option value="">Walk-in Customer</option>
+                    </select>
+                  </div>
+                  <button type="button" id="pos-quick-customer-toggle" class="btn-outline btn-xs" style="height:38px;align-self:flex-end;">+ New</button>
+                </div>
+
+                <div id="pos-quick-customer-form" class="pos-quick-cust-box hidden">
+                  <div class="form-grid-2">
+                    <input type="text" id="pos-new-cust-name" class="erp-input-sm" maxlength="100" placeholder="Customer Name *" />
+                    <input type="tel" id="pos-new-cust-mobile" class="erp-input-sm" maxlength="20" placeholder="10-digit Mobile *" />
+                  </div>
+                  <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
+                    <button type="button" id="pos-new-cust-cancel" class="btn-outline btn-xs">Cancel</button>
+                    <button type="button" id="pos-new-cust-save" class="btn-green btn-xs">Save Customer</button>
+                  </div>
+                </div>
+
+                <!-- Cart Lines -->
+                <div id="pos-cart-items" class="pos-cart-items">
+                  <div class="pos-empty-cart">
+                    <strong>Cart is empty</strong>
+                    <span>Scan any product barcode or tap an item from the catalog to start billing.</span>
+                  </div>
+                </div>
+
+                <!-- Bargain / Discount Input -->
+                <div class="pos-discount-row">
+                  <label for="pos-discount-input">Bill Bargain / Discount (&#8377;)</label>
+                  <div class="pos-discount-controls">
+                    <input type="number" id="pos-discount-input" class="erp-input-sm mono" min="0" step="1" placeholder="0" />
+                    <span id="pos-discount-limit-hint" class="field-hint"></span>
+                  </div>
+                </div>
+
+                <!-- Totals & GST Summary -->
+                <div id="pos-totals-box" class="pos-totals-box"></div>
+
+                <!-- Payment Method Selector -->
+                <div class="pos-pay-method-wrap">
+                  <div class="selector-micro-label" style="margin-bottom:6px;">PAYMENT METHOD</div>
+                  <div class="mode-switcher-tabs" id="pos-payment-tabs">
+                    <button type="button" class="mode-tab-btn active" data-pay-method="CASH">Cash Payment</button>
+                    <button type="button" class="mode-tab-btn" data-pay-method="QR">UPI / QR Code</button>
+                  </div>
+                </div>
+
+                <!-- Shop Customer UPI QR Display (shown when QR selected) -->
+                <div id="pos-upi-qr-panel" class="pos-upi-qr-panel hidden"></div>
+
+                <button type="button" id="pos-complete-sale-btn" class="btn-green pos-checkout-btn" disabled>
+                  Complete Sale &mdash; &#8377;0
+                </button>
+              </section>
+            </div>
+          </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- TAB 2: SALES HISTORY / MY SALES                                 -->
         <!-- =============================================================== -->
         <section id="tab-sales" class="tab-panel">
           <div class="section-header-bar">
             <div>
-              <h1 class="page-heading">POS &amp; Sales History</h1>
-              <p class="page-sub">Live bills across Owner and Staff counters with instant UPI/Cash breakdown.</p>
+              <h1 class="page-heading" id="sales-tab-heading">Sales History</h1>
+              <p class="page-sub" id="sales-tab-sub">Live bills across Owner and Staff counters with instant UPI/Cash breakdown.</p>
             </div>
             <div class="toolbar-controls">
+              <button type="button" class="btn-green" data-jump-tab="pos">+ New Bill (POS)</button>
               <select id="sales-payment-filter" class="erp-select" aria-label="Filter by payment method">
                 <option value="ALL">All Payments</option>
                 <option value="QR">UPI Only</option>
                 <option value="CASH">Cash Only</option>
                 <option value="REFUNDED">Refunded</option>
               </select>
-              <button type="button" id="export-sales-csv-btn" class="btn-green">Export CSV</button>
+              <button type="button" id="export-sales-csv-btn" class="btn-outline owner-only-el">Export CSV</button>
             </div>
           </div>
 
@@ -1101,6 +1360,19 @@
           <div id="subscription-content-wrap" class="subscription-layout"></div>
         </section>
 
+        <!-- =============================================================== -->
+        <!-- TAB 12: STAFF PROFILE (Counter Staff Only)                      -->
+        <!-- =============================================================== -->
+        <section id="tab-staff-profile" class="tab-panel">
+          <div class="section-header-bar">
+            <div>
+              <h1 class="page-heading">My Staff Profile</h1>
+              <p class="page-sub">Counter access details, connected shop info, and today's billing summary.</p>
+            </div>
+          </div>
+          <div id="staff-profile-wrap" class="two-col-grid"></div>
+        </section>
+
       </main>
     </div>
   </div>
@@ -1462,6 +1734,6 @@
   <!-- Dedicated Print Root (Only visible in @media print for Barcode Labels) -->
   <div id="print-only-root" aria-hidden="true"></div>
 
-  <script type="module" src="./app.js?v=20261206-2"></script>
+  <script type="module" src="./app.js?v=20261207-1"></script>
 </body>
 </html>
