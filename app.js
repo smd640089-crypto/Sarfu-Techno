@@ -27,6 +27,10 @@ import {
   APP_CONFIG_DOC_ID,
   PUBLIC_RELEASES_COLLECTION,
   DEFAULT_APP_CONFIG,
+  OWNBAZAAR_DATABASE_ID,
+  OWNBAZAAR_CONFIG_DOC_ID,
+  OWNBAZAAR_COLLECTIONS,
+  DEFAULT_OWNBAZAAR_CONFIG,
 } from "./firebase-config.js";
 
 const DAY_MS = 86_400_000;
@@ -34,11 +38,20 @@ const IST_OFFSET_MS = 330 * 60 * 1000; // UTC+05:30 (Asia/Kolkata)
 const MAX_QR_BASE64_LEN = 340_000; // Safely below 450,000 firestore.rules cap
 const MAX_ICON_BASE64_LEN = 160_000; // Safely below 220,000 firestore.rules cap
 const VASTRAOS_TABS = new Set(["overview", "approvals", "billing", "shops", "system"]);
+const OWNBAZAAR_TABS = new Set([
+  "ob-overview",
+  "ob-approvals",
+  "ob-billing",
+  "ob-stores",
+  "ob-orders",
+  "ob-system",
+]);
 
 // Initialize dedicated named Firebase App so Owner Web Dashboard logins on the same origin never disturb Admin Auth
 const firebaseApp = initializeApp(FIREBASE_CONFIG, "sarfu-tech-admin-console");
 const auth = getAuth(firebaseApp);
 const db = getFirestore(firebaseApp, FIRESTORE_DATABASE_ID);
+const obDb = getFirestore(firebaseApp, OWNBAZAAR_DATABASE_ID);
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" });
 
@@ -62,11 +75,30 @@ const state = {
   shopFilter: "ALL",
   shopSearch: "",
   extendShopId: null,
+  extendTargetApp: "MY_MERCHANT", // "MY_MERCHANT" | "OWNBAZAAR"
   manageMode: "monthly", // "monthly" | "paid-days" | "trial-days"
   pendingReleaseIconBase64: "",
   pendingConfirmAction: null,
   unsubscribers: [],
   publicUnsubscriber: null,
+
+  // OwnBazaar Live State (Separate Named Firestore Database)
+  obConfig: { ...DEFAULT_OWNBAZAAR_CONFIG },
+  obConfigLoaded: false,
+  obPendingQrBase64: "",
+  obSyncError: "",
+  obRequests: [],
+  obStores: [],
+  obProducts: [],
+  obOrders: [],
+  obSubscriptions: new Map(), // storeId -> sub doc
+  obUsers: new Map(), // uid -> user doc
+  obUtrFilter: "PENDING",
+  obUtrSearch: "",
+  obStoreFilter: "ALL",
+  obStoreSearch: "",
+  obOrderFilter: "ALL",
+  obOrderSearch: "",
 };
 
 // DOM References
@@ -103,11 +135,18 @@ const els = {
   signoutBtn: $("signout-btn"),
   topbarBackHubBtn: $("topbar-back-hub-btn"),
   vastraosSubnav: $("vastraos-subnav"),
+  ownbazaarSubnav: $("ownbazaar-subnav"),
   subnavPendingBadge: $("subnav-pending-badge"),
+  obSubnavPendingBadge: $("ob-subnav-pending-badge"),
   pageTitle: $("page-title"),
   topbarMaintChip: $("topbar-maint-chip"),
   navPendingBadge: $("nav-pending-badge"),
   mobilePendingBadge: $("mobile-pending-badge"),
+  obNavPendingBadge: $("ob-nav-pending-badge"),
+  obMobilePendingBadge: $("ob-mobile-pending-badge"),
+  obNavStoresCount: $("ob-nav-stores-count"),
+  obNavOrdersCount: $("ob-nav-orders-count"),
+  obNavMaintDot: $("ob-nav-maint-dot"),
   navShopsCount: $("nav-shops-count"),
   navReleasesCount: $("nav-releases-count"),
   navTgDot: $("nav-tg-dot"),
@@ -130,6 +169,10 @@ const els = {
   slotVastraShops: $("slot-vastra-shops"),
   slotVastraPending: $("slot-vastra-pending"),
   slotVastraTrial: $("slot-vastra-trial"),
+  slotObStores: $("slot-ob-stores"),
+  slotObOrders: $("slot-ob-orders"),
+  slotObPending: $("slot-ob-pending"),
+  slotObTrial: $("slot-ob-trial"),
   slotReleasesLive: $("slot-releases-live"),
 
   // VastraOS Overview
@@ -264,6 +307,95 @@ const els = {
   confirmModalTitle: $("confirm-modal-title"),
   confirmModalMessage: $("confirm-modal-message"),
   confirmModalOk: $("confirm-modal-ok"),
+
+  // OwnBazaar Overview
+  obSyncBanner: $("ob-sync-banner"),
+  obKpiRevenue: $("ob-kpi-revenue"),
+  obKpiRevenueSub: $("ob-kpi-revenue-sub"),
+  obHeroTelegramChip: $("ob-hero-telegram-chip"),
+  obHeroTgDot: $("ob-hero-tg-dot"),
+  obHeroTgLabel: $("ob-hero-tg-label"),
+  obKpiPending: $("ob-kpi-pending"),
+  obKpiActivePaid: $("ob-kpi-active-paid"),
+  obKpiActiveTrial: $("ob-kpi-active-trial"),
+  obKpiTrialSub: $("ob-kpi-trial-sub"),
+  obKpiOrders: $("ob-kpi-orders"),
+  obKpiOrdersSub: $("ob-kpi-orders-sub"),
+  obOverviewPendingList: $("ob-overview-pending-list"),
+  obOverviewConfigSummary: $("ob-overview-config-summary"),
+
+  // OwnBazaar UTR Approvals
+  obUtrFilterPills: $("ob-utr-filter-pills"),
+  obUtrSearchInput: $("ob-utr-search-input"),
+  obUtrRequestsList: $("ob-utr-requests-list"),
+  obCountReqPending: $("ob-count-req-pending"),
+  obCountReqApproved: $("ob-count-req-approved"),
+  obCountReqRejected: $("ob-count-req-rejected"),
+  obCountReqAll: $("ob-count-req-all"),
+
+  // OwnBazaar Billing, Trial & QR
+  obBillingForm: $("ob-billing-form"),
+  obCfgUpiId: $("ob-cfg-upi-id"),
+  obCfgUpiName: $("ob-cfg-upi-name"),
+  obCfgPlanPrice: $("ob-cfg-plan-price"),
+  obCfgHalfYearlyPrice: $("ob-cfg-halfyearly-price"),
+  obCfgYearlyPrice: $("ob-cfg-yearly-price"),
+  obCfgStorefrontUrl: $("ob-cfg-storefront-url"),
+  obCfgSellerWebUrl: $("ob-cfg-seller-web-url"),
+  obCfgTrialDays: $("ob-cfg-trial-days"),
+  obCfgInstructions: $("ob-cfg-instructions"),
+  obQrDropzone: $("ob-qr-dropzone"),
+  obQrFileInput: $("ob-qr-file-input"),
+  obQrPickBtn: $("ob-qr-pick-btn"),
+  obQrClearBtn: $("ob-qr-clear-btn"),
+  obQrUploadPreviewWrap: $("ob-qr-upload-preview-wrap"),
+  obQrUploadPreviewImg: $("ob-qr-upload-preview-img"),
+  obQrSizeHint: $("ob-qr-size-hint"),
+  obBillingLastUpdated: $("ob-billing-last-updated"),
+  obSaveBillingBtn: $("ob-save-billing-btn"),
+  obPreviewPriceTitle: $("ob-preview-price-title"),
+  obPreviewTrialLabel: $("ob-preview-trial-label"),
+  obPreviewPayeeName: $("ob-preview-payee-name"),
+  obPreviewUpiId: $("ob-preview-upi-id"),
+  obPreviewQrImg: $("ob-preview-qr-img"),
+  obPreviewQrEmpty: $("ob-preview-qr-empty"),
+  obPreviewInstructions: $("ob-preview-instructions"),
+
+  // OwnBazaar Online Stores
+  obStoreFilterPills: $("ob-store-filter-pills"),
+  obStoreSearchInput: $("ob-store-search-input"),
+  obStoresTableBody: $("ob-stores-table-body"),
+  obStoresEmptyState: $("ob-stores-empty-state"),
+  obCountStoreAll: $("ob-count-store-all"),
+  obCountStoreActive: $("ob-count-store-active"),
+  obCountStoreTrial: $("ob-count-store-trial"),
+  obCountStorePending: $("ob-count-store-pending"),
+  obCountStoreExpired: $("ob-count-store-expired"),
+  obCountStoreSuspended: $("ob-count-store-suspended"),
+
+  // OwnBazaar Live Orders
+  obOrderFilterPills: $("ob-order-filter-pills"),
+  obOrderSearchInput: $("ob-order-search-input"),
+  obOrdersTableBody: $("ob-orders-table-body"),
+  obOrdersEmptyState: $("ob-orders-empty-state"),
+  obCountOrderAll: $("ob-count-order-all"),
+  obCountOrderPending: $("ob-count-order-pending"),
+  obCountOrderConfirmed: $("ob-count-order-confirmed"),
+  obCountOrderDelivered: $("ob-count-order-delivered"),
+  obCountOrderCancelled: $("ob-count-order-cancelled"),
+
+  // OwnBazaar System & Updates
+  obTgTriggerStatusPill: $("ob-tg-trigger-status-pill"),
+  obSystemForm: $("ob-system-form"),
+  obSysMaintToggle: $("ob-sys-maint-toggle"),
+  obMaintWarningBanner: $("ob-maint-warning-banner"),
+  obSysMaintMsg: $("ob-sys-maint-msg"),
+  obSysLatestCode: $("ob-sys-latest-code"),
+  obSysLatestName: $("ob-sys-latest-name"),
+  obSysMinCode: $("ob-sys-min-code"),
+  obSysUpdateUrl: $("ob-sys-update-url"),
+  obSysUpdateNotes: $("ob-sys-update-notes"),
+  obSaveSystemBtn: $("ob-save-system-btn"),
 };
 
 if (els.storeYear) {
@@ -503,6 +635,12 @@ const TAB_TITLES = {
   billing: "My Merchant Billing & Trial",
   shops: "My Merchant All Shops",
   system: "My Merchant System & Updates",
+  "ob-overview": "OwnBazaar Overview",
+  "ob-approvals": "OwnBazaar UTR Approvals",
+  "ob-billing": "OwnBazaar Billing & Trial",
+  "ob-stores": "OwnBazaar Online Stores",
+  "ob-orders": "OwnBazaar Live Orders",
+  "ob-system": "OwnBazaar System & Updates",
 };
 
 function syncMainViewVisibility() {
@@ -525,7 +663,9 @@ function switchTab(tab) {
   if (target) target.classList.add("active");
 
   const inVastra = VASTRAOS_TABS.has(safeTab);
+  const inOwnBazaar = OWNBAZAAR_TABS.has(safeTab);
   els.vastraosSubnav.classList.toggle("hidden", !inVastra);
+  if (els.ownbazaarSubnav) els.ownbazaarSubnav.classList.toggle("hidden", !inOwnBazaar);
   els.topbarBackHubBtn.classList.toggle("hidden", safeTab === "hub");
 
   document.querySelectorAll(".sidebar-nav [data-tab], .project-subnav [data-tab]").forEach((btn) => {
@@ -534,7 +674,8 @@ function switchTab(tab) {
 
   document.querySelectorAll(".mobile-nav [data-tab]").forEach((btn) => {
     const t = btn.dataset.tab;
-    const isActive = t === safeTab || (t === "overview" && inVastra);
+    const isActive =
+      t === safeTab || (t === "overview" && inVastra) || (t === "ob-overview" && inOwnBazaar);
     btn.classList.toggle("active", isActive);
   });
 
@@ -631,7 +772,7 @@ document.querySelectorAll("[data-open-telegram]").forEach((btn) => {
   btn.addEventListener("click", () => openAlertsDrawer());
 });
 
-[els.hubTelegramChip, els.heroTelegramChip].forEach((chip) => {
+[els.hubTelegramChip, els.heroTelegramChip, els.obHeroTelegramChip].forEach((chip) => {
   if (!chip) return;
   chip.addEventListener("click", () => openAlertsDrawer());
 });
@@ -730,6 +871,7 @@ function categoryLabel(cat) {
 
 function slotLabel(slot) {
   if (slot === "VASTRAOS") return "My Merchant";
+  if (slot === "OWNBAZAAR") return "OwnBazaar";
   if (slot === "GAMES") return "Sarfu Games";
   return "Sarfu Apps";
 }
@@ -1052,6 +1194,9 @@ function startAdminListeners() {
       () => {}
     )
   );
+
+  // 6. Live OwnBazaar Firestore Listeners (Separate Named Database)
+  startOwnBazaarListeners();
 }
 
 // ============================================================================
@@ -1097,20 +1242,34 @@ function computePortfolioMetrics() {
 
 function renderHub() {
   const m = computePortfolioMetrics();
+  const ob = computeOwnBazaarMetrics();
   const trialDays = clampTrialDays(state.appConfig.trialDays);
+  const obTrialDays = clampTrialDays(state.obConfig.trialDays);
 
-  els.hubTotalEarnings.textContent = formatInr(m.totalRevenue);
-  els.hubEarningsSub.textContent = `${m.approvedReqs.length} approved renewal${
-    m.approvedReqs.length === 1 ? "" : "s"
-  } across My Merchant`;
-  els.hubMetricPending.textContent = String(m.pendingReqs.length);
-  els.hubMetricPaid.textContent = String(m.activePaid);
-  els.hubMetricTrial.textContent = String(m.activeTrial);
+  const combinedRevenue = m.totalRevenue + ob.totalRevenue;
+  const combinedApproved = m.approvedReqs.length + ob.approvedReqs.length;
+  const combinedPending = m.pendingReqs.length + ob.pendingReqs.length;
+  const combinedPaid = m.activePaid + ob.activePaid;
+  const combinedTrial = m.activeTrial + ob.activeTrial;
+
+  els.hubTotalEarnings.textContent = formatInr(combinedRevenue);
+  els.hubEarningsSub.textContent = `${combinedApproved} approved renewal${
+    combinedApproved === 1 ? "" : "s"
+  } across My Merchant & OwnBazaar`;
+  els.hubMetricPending.textContent = String(combinedPending);
+  els.hubMetricPaid.textContent = String(combinedPaid);
+  els.hubMetricTrial.textContent = String(combinedTrial);
   els.hubMetricReleases.textContent = String(m.publishedReleasesCount);
 
   els.slotVastraShops.textContent = String(state.shops.length);
   els.slotVastraPending.textContent = String(m.pendingReqs.length);
   els.slotVastraTrial.textContent = trialDays === 0 ? "Off" : `${trialDays}d`;
+
+  if (els.slotObStores) els.slotObStores.textContent = String(state.obStores.length);
+  if (els.slotObOrders) els.slotObOrders.textContent = String(state.obOrders.length);
+  if (els.slotObPending) els.slotObPending.textContent = String(ob.pendingReqs.length);
+  if (els.slotObTrial) els.slotObTrial.textContent = obTrialDays === 0 ? "Off" : `${obTrialDays}d`;
+
   els.slotReleasesLive.textContent = String(m.publishedReleasesCount);
   els.navReleasesCount.textContent = String(state.publicReleases.length);
 }
@@ -1611,6 +1770,12 @@ function syncFormIndicators() {
   const dotCls = tgLive ? "status-dot-emerald" : "status-dot-amber";
   els.heroTgDot.className = dotCls;
   els.heroTgLabel.textContent = tgLive ? "Alerts 24/7" : "Setup Alerts";
+  if (els.obHeroTgDot) els.obHeroTgDot.className = dotCls;
+  if (els.obHeroTgLabel) els.obHeroTgLabel.textContent = tgLive ? "Alerts 24/7" : "Setup Alerts";
+  if (els.obTgTriggerStatusPill) {
+    els.obTgTriggerStatusPill.textContent = tgLive ? "Connected 24/7" : "Not Configured";
+    els.obTgTriggerStatusPill.className = pillCls;
+  }
   els.hubTgDot.className = dotCls;
   els.hubTgLabel.textContent = tgLive ? "Alerts 24/7" : "Setup Alerts";
   els.navTgDot.className = dotCls;
@@ -2006,6 +2171,7 @@ function openShopManageModal(shopId) {
   const trialDaysLeft = trialExp > now ? Math.ceil((trialExp - now) / DAY_MS) : 0;
   const effStatus = computeEffectiveStatus(sub, now);
 
+  state.extendTargetApp = "MY_MERCHANT";
   state.extendShopId = shopId;
   els.extendShopDesc.textContent = `Manage monthly validity, increase or decrease paid days, or adjust free trial days for "${shop.shopName}" (${shop.ownerName}).`;
   els.extendCurrentSummary.innerHTML = `
@@ -2030,7 +2196,11 @@ els.shopManageTabs.querySelectorAll("[data-manage-mode]").forEach((btn) => {
 function updateExtendExpiryPreview() {
   if (!els.extendExpiryPreview) return;
   const shopId = state.extendShopId;
-  const sub = shopId ? state.subscriptions.get(shopId) : null;
+  const sub = shopId
+    ? state.extendTargetApp === "OWNBAZAAR"
+      ? state.obSubscriptions.get(shopId)
+      : state.subscriptions.get(shopId)
+    : null;
   const now = Date.now();
 
   els.extendExpiryPreview.classList.remove("preview-danger");
@@ -2101,6 +2271,10 @@ document.querySelectorAll(".trial-quick-btn").forEach((btn) => {
 
 els.extendShopForm.addEventListener("submit", async (e) => {
   e.preventDefault();
+  if (state.extendTargetApp === "OWNBAZAAR") {
+    await applyObStorePlanAdjustment();
+    return;
+  }
   const shopId = state.extendShopId;
   const shop = state.shops.find((s) => (s.shopId || s.id) === shopId);
   if (!shop) return;
@@ -2402,10 +2576,19 @@ els.systemForm.addEventListener("submit", async (e) => {
 
 function syncReleaseVastraToggleVisibility() {
   const slot = els.relProjectSlot.value;
-  const syncable = slot === "VASTRAOS";
+  const syncable = slot === "VASTRAOS" || slot === "OWNBAZAAR";
   els.relSyncVastraRow.classList.toggle("hidden", !syncable);
   if (els.relSyncTitle) {
-    els.relSyncTitle.textContent = "Also Sync to My Merchant In-App Updater";
+    els.relSyncTitle.textContent =
+      slot === "OWNBAZAAR"
+        ? "Also Sync to OwnBazaar In-App Updater"
+        : "Also Sync to My Merchant In-App Updater";
+  }
+  if (els.relSyncHelp) {
+    els.relSyncHelp.textContent =
+      slot === "OWNBAZAAR"
+        ? "Updates Latest Version & APK link in ownbazaar_config/global_billing for OwnBazaar sellers"
+        : "Updates Latest Version & APK link so existing My Merchant users get the in-app Update prompt";
   }
 }
 
@@ -2415,6 +2598,9 @@ els.relProjectSlot.addEventListener("change", () => {
   } else if (els.relProjectSlot.value === "VASTRAOS") {
     els.relCategory.value = "APP";
     if (!els.relAppName.value.trim()) els.relAppName.value = "My Merchant";
+  } else if (els.relProjectSlot.value === "OWNBAZAAR") {
+    els.relCategory.value = "APP";
+    if (!els.relAppName.value.trim()) els.relAppName.value = "OwnBazaar";
   }
   syncReleaseVastraToggleVisibility();
 });
@@ -2532,7 +2718,7 @@ function loadReleaseIntoForm(rel) {
   els.relDownloadUrl.value = rel.downloadUrl || "";
   els.relNotes.value = rel.releaseNotes || "";
   els.relPublishedToggle.checked = rel.published !== false;
-  els.relSyncVastraToggle.checked = rel.projectSlot === "VASTRAOS";
+  els.relSyncVastraToggle.checked = rel.projectSlot === "VASTRAOS" || rel.projectSlot === "OWNBAZAAR";
   state.pendingReleaseIconBase64 = rel.iconBase64 || "";
   updateReleaseIconPreview();
   updateReleaseUrlHint();
@@ -2556,6 +2742,7 @@ els.releaseForm.addEventListener("submit", async (e) => {
   const releaseNotes = els.relNotes.value.trim().slice(0, 1000);
   const published = els.relPublishedToggle.checked;
   const syncVastra = projectSlot === "VASTRAOS" && els.relSyncVastraToggle.checked;
+  const syncOwnBazaar = projectSlot === "OWNBAZAAR" && els.relSyncVastraToggle.checked;
 
   if (!appName) return showToast("App or Game name is required.", "error");
   if (!versionName) return showToast("Version name is required (e.g. 1.2.0).", "error");
@@ -2586,14 +2773,14 @@ els.releaseForm.addEventListener("submit", async (e) => {
       releaseNotes,
       iconBase64: state.pendingReleaseIconBase64 || "",
       published,
-      featured: projectSlot === "VASTRAOS",
+      featured: projectSlot === "VASTRAOS" || projectSlot === "OWNBAZAAR",
       createdAt: existing?.createdAt || serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
 
     await setDoc(doc(db, PUBLIC_RELEASES_COLLECTION, docId), payload);
 
-    // Optional 1-click sync to My Shop In-App Updater
+    // Optional 1-click sync to My Merchant In-App Updater
     if (syncVastra) {
       const cfgPayload = buildFullAppConfigPayload({
         latestAppVersionCode: versionCode,
@@ -2606,6 +2793,27 @@ els.releaseForm.addEventListener("submit", async (e) => {
       els.sysLatestName.value = versionName;
       els.sysUpdateUrl.value = downloadUrl.slice(0, 500);
       els.sysUpdateNotes.value = releaseNotes.slice(0, 500);
+    }
+
+    // Optional 1-click sync to OwnBazaar In-App Updater
+    if (syncOwnBazaar) {
+      try {
+        const obCfgPayload = buildFullObConfigPayload({
+          latestAppVersionCode: versionCode,
+          latestAppVersionName: versionName,
+          updateUrl: downloadUrl.slice(0, 500),
+          updateNotes: releaseNotes.slice(0, 500),
+        });
+        await setDoc(doc(obDb, OWNBAZAAR_COLLECTIONS.config, OWNBAZAAR_CONFIG_DOC_ID), obCfgPayload, {
+          merge: true,
+        });
+        if (els.obSysLatestCode) els.obSysLatestCode.value = versionCode;
+        if (els.obSysLatestName) els.obSysLatestName.value = versionName;
+        if (els.obSysUpdateUrl) els.obSysUpdateUrl.value = downloadUrl.slice(0, 500);
+        if (els.obSysUpdateNotes) els.obSysUpdateNotes.value = releaseNotes.slice(0, 500);
+      } catch (obErr) {
+        console.warn("OwnBazaar release sync warning:", obErr);
+      }
     }
 
     // Fire optional shared Telegram notification on new live release
@@ -2824,9 +3032,26 @@ els.telegramForm.addEventListener("submit", async (e) => {
       notifyOnUtrSubmit: notifyUtrSubmit,
     });
     await setDoc(doc(db, "appConfig", APP_CONFIG_DOC_ID), payload);
+
+    // Mirror Alerts 24/7 webhook to OwnBazaar config (non-blocking)
+    try {
+      await setDoc(
+        doc(obDb, OWNBAZAAR_COLLECTIONS.config, OWNBAZAAR_CONFIG_DOC_ID),
+        buildFullObConfigPayload({
+          telegramWebhookUrl: webhookUrl,
+          adminPanelUrl: adminUrl,
+          notifyOnNewAccount: notifyNewAccount,
+          notifyOnUtrSubmit: notifyUtrSubmit,
+        }),
+        { merge: true }
+      );
+    } catch (obErr) {
+      console.warn("OwnBazaar alerts mirror skipped:", obErr);
+    }
+
     showToast(
       webhookUrl
-        ? "Live Alerts 24/7 webhook synced across Android, Shop Web & Admin!"
+        ? "Live Alerts 24/7 webhook synced across My Merchant & OwnBazaar!"
         : "Alert webhook cleared & synced."
     );
   } catch (err) {
@@ -2837,4 +3062,1521 @@ els.telegramForm.addEventListener("submit", async (e) => {
   }
 });
 
+// ============================================================================
+// OWNBAZAAR (ONLINE STORE BUILDER) — LIVE FIRESTORE SYNC & CONTROLS
+// Separate Named Database: ai-studio-android-c31edf4a-7254-44e1-aec7-4f4eb75e95e1
+// ============================================================================
+
+function getObStoreId(store) {
+  return String(store?.storeId || store?.shopId || store?.id || "");
+}
+
+function getObStoreName(store) {
+  return String(store?.storeName || store?.shopName || store?.name || "Unnamed Store");
+}
+
+function getObStoreSlug(store) {
+  return String(store?.slug || store?.storeSlug || store?.urlSlug || "").trim();
+}
+
+function getObStoreOwnerName(store) {
+  return String(store?.ownerName || store?.sellerName || "—");
+}
+
+function getObStoreMobile(store) {
+  return String(store?.ownerMobile || store?.mobileNumber || store?.whatsappNumber || store?.phone || "—");
+}
+
+function getObReqStoreId(req) {
+  return String(req?.storeId || req?.shopId || req?.ownerUid || "");
+}
+
+function getObReqStoreName(req) {
+  return String(req?.storeName || req?.shopName || "OwnBazaar Store");
+}
+
+function getObReqUtr(req) {
+  return String(req?.utrNumber || req?.utr || "—");
+}
+
+function getObReqAmount(req) {
+  return Number(req?.amountInr ?? req?.amount ?? 0);
+}
+
+function getObReqReceipt(req) {
+  return req?.receiptBase64 || req?.receiptImageBase64 || "";
+}
+
+function buildObStorefrontUrl(slug) {
+  const cleanSlug = String(slug || "").trim();
+  if (!cleanSlug) return "";
+  const base = String(state.obConfig.storefrontBaseUrl || "").trim();
+  if (!base || !isSafeHttpsUrl(base)) return "";
+  const sep = base.includes("?") ? "&" : "?";
+  return `${base}${sep}store=${encodeURIComponent(cleanSlug)}`;
+}
+
+function setObSyncStatusBanner(errMsg = "") {
+  state.obSyncError = errMsg;
+  if (!els.obSyncBanner) return;
+  if (!errMsg) {
+    els.obSyncBanner.classList.add("hidden");
+    els.obSyncBanner.textContent = "";
+    return;
+  }
+  els.obSyncBanner.textContent = `OwnBazaar DB (${OWNBAZAAR_DATABASE_ID}): ${errMsg}`;
+  els.obSyncBanner.classList.remove("hidden");
+}
+
+function startOwnBazaarListeners() {
+  setObSyncStatusBanner("");
+
+  const handleObErr = (label) => (err) => {
+    console.warn(`OwnBazaar ${label} listener:`, err);
+    setObSyncStatusBanner(
+      `${label} sync pending (${formatFirestoreError(err)}). Ensure OwnBazaar Firestore rules grant admin read/write to ${ALLOWED_ADMIN_EMAIL}.`
+    );
+  };
+
+  // 1. Live ownbazaar_config/global_billing
+  state.unsubscribers.push(
+    onSnapshot(
+      doc(obDb, OWNBAZAAR_COLLECTIONS.config, OWNBAZAAR_CONFIG_DOC_ID),
+      (snap) => {
+        setObSyncStatusBanner("");
+        const data = snap.exists() ? snap.data() : {};
+        state.obConfig = {
+          ...DEFAULT_OWNBAZAAR_CONFIG,
+          ...data,
+        };
+        if (!state.obConfigLoaded) {
+          state.obConfigLoaded = true;
+          populateObConfigForms();
+        } else {
+          const activeEl = document.activeElement;
+          if (els.obSysMaintToggle && activeEl !== els.obSysMaintToggle) {
+            els.obSysMaintToggle.checked = Boolean(state.obConfig.maintenanceMode);
+            els.obMaintWarningBanner?.classList.toggle("hidden", !state.obConfig.maintenanceMode);
+          }
+          if (els.obBillingForm && (!activeEl || !els.obBillingForm.contains(activeEl))) {
+            els.obCfgTrialDays.value = clampTrialDays(state.obConfig.trialDays);
+            updateObBillingPreview();
+          }
+          syncObFormIndicators();
+        }
+        renderHub();
+        renderObOverview();
+      },
+      handleObErr("Config")
+    )
+  );
+
+  // 2. Live ownbazaar_subscriptionRequests
+  state.unsubscribers.push(
+    onSnapshot(
+      collection(obDb, OWNBAZAAR_COLLECTIONS.subscriptionRequests),
+      (snap) => {
+        state.obRequests = snap.docs
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
+        renderHub();
+        renderObOverview();
+        renderObUtrRequests();
+      },
+      handleObErr("UTR Requests")
+    )
+  );
+
+  // 3. Live ownbazaar_stores
+  state.unsubscribers.push(
+    onSnapshot(
+      collection(obDb, OWNBAZAAR_COLLECTIONS.stores),
+      (snap) => {
+        state.obStores = snap.docs
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
+        renderHub();
+        renderObOverview();
+        renderObStores();
+      },
+      handleObErr("Stores")
+    )
+  );
+
+  // 4. Live ownbazaar_subscriptions
+  state.unsubscribers.push(
+    onSnapshot(
+      collection(obDb, OWNBAZAAR_COLLECTIONS.subscriptions),
+      (snap) => {
+        const map = new Map();
+        snap.docs.forEach((d) => map.set(d.id, { id: d.id, ...d.data() }));
+        state.obSubscriptions = map;
+        renderHub();
+        renderObOverview();
+        renderObStores();
+      },
+      handleObErr("Subscriptions")
+    )
+  );
+
+  // 5. Live ownbazaar_orders
+  state.unsubscribers.push(
+    onSnapshot(
+      collection(obDb, OWNBAZAAR_COLLECTIONS.orders),
+      (snap) => {
+        state.obOrders = snap.docs
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .sort((a, b) => toMillis(b.createdAt || b.orderDate) - toMillis(a.createdAt || a.orderDate));
+        renderHub();
+        renderObOverview();
+        renderObStores();
+        renderObOrders();
+      },
+      handleObErr("Orders")
+    )
+  );
+
+  // 6. Live ownbazaar_products (for per-store catalog counts)
+  state.unsubscribers.push(
+    onSnapshot(
+      collection(obDb, OWNBAZAAR_COLLECTIONS.products),
+      (snap) => {
+        state.obProducts = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        renderObStores();
+      },
+      () => {}
+    )
+  );
+
+  // 7. Live ownbazaar_users (for seller email enrichment)
+  state.unsubscribers.push(
+    onSnapshot(
+      collection(obDb, OWNBAZAAR_COLLECTIONS.users),
+      (snap) => {
+        const map = new Map();
+        snap.docs.forEach((d) => map.set(d.id, { id: d.id, ...d.data() }));
+        state.obUsers = map;
+        renderObStores();
+      },
+      () => {}
+    )
+  );
+}
+
+function computeOwnBazaarMetrics() {
+  const now = Date.now();
+  const pendingReqs = state.obRequests.filter((r) => (r.status || "PENDING") === "PENDING");
+  const approvedReqs = state.obRequests.filter((r) => r.status === "APPROVED");
+  const totalRevenue = approvedReqs.reduce((acc, r) => acc + getObReqAmount(r), 0);
+
+  let activePaid = 0;
+  let activeTrial = 0;
+  let expiredOrSuspended = 0;
+
+  state.obStores.forEach((store) => {
+    const storeId = getObStoreId(store);
+    const sub = state.obSubscriptions.get(storeId);
+    const eff =
+      store.suspended === true || store.status === "SUSPENDED"
+        ? "SUSPENDED"
+        : computeEffectiveStatus(sub, now);
+    if (eff === "ACTIVE" || (eff === "EXPIRING_SOON" && Number(sub?.paidExpiryMillis || 0) > now)) {
+      activePaid++;
+    } else if (eff === "TRIAL_ACTIVE" || eff === "EXPIRING_SOON") {
+      activeTrial++;
+    } else if (eff === "EXPIRED" || eff === "TRIAL_EXPIRED" || eff === "SUSPENDED") {
+      expiredOrSuspended++;
+    }
+  });
+
+  const totalOrderValue = state.obOrders.reduce(
+    (acc, o) => acc + Number(o.totalAmount ?? o.grandTotal ?? o.totalInr ?? 0),
+    0
+  );
+
+  return {
+    pendingReqs,
+    approvedReqs,
+    totalRevenue,
+    activePaid,
+    activeTrial,
+    expiredOrSuspended,
+    totalOrderValue,
+  };
+}
+
+// OwnBazaar KPI Jump buttons
+document.querySelectorAll("[data-ob-kpi-jump]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const [tab, filter] = String(btn.dataset.obKpiJump || "").split(":");
+    if (tab === "ob-approvals" && filter) {
+      state.obUtrFilter = filter;
+      state.obUtrSearch = "";
+      if (els.obUtrSearchInput) els.obUtrSearchInput.value = "";
+      syncObUtrFilterPills();
+      renderObUtrRequests();
+      switchTab("ob-approvals");
+    } else if (tab === "ob-stores" && filter) {
+      state.obStoreFilter = filter;
+      state.obStoreSearch = "";
+      if (els.obStoreSearchInput) els.obStoreSearchInput.value = "";
+      els.obStoreFilterPills?.querySelectorAll(".filter-pill").forEach((b) => {
+        b.classList.toggle("active", b.dataset.obStoreFilter === state.obStoreFilter);
+      });
+      renderObStores();
+      switchTab("ob-stores");
+    } else if (tab === "ob-orders") {
+      state.obOrderFilter = filter || "ALL";
+      state.obOrderSearch = "";
+      if (els.obOrderSearchInput) els.obOrderSearchInput.value = "";
+      els.obOrderFilterPills?.querySelectorAll(".filter-pill").forEach((b) => {
+        b.classList.toggle("active", b.dataset.obOrderFilter === state.obOrderFilter);
+      });
+      renderObOrders();
+      switchTab("ob-orders");
+    }
+  });
+});
+
+function renderObOverview() {
+  if (!els.obKpiRevenue) return;
+  const m = computeOwnBazaarMetrics();
+  const trialDays = clampTrialDays(state.obConfig.trialDays);
+
+  els.obKpiRevenue.textContent = formatInr(m.totalRevenue);
+  els.obKpiRevenueSub.textContent = `${m.approvedReqs.length} approved renewal${
+    m.approvedReqs.length === 1 ? "" : "s"
+  } • ${state.obStores.length} store${state.obStores.length === 1 ? "" : "s"}`;
+  els.obKpiPending.textContent = String(m.pendingReqs.length);
+  els.obKpiActivePaid.textContent = String(m.activePaid);
+  els.obKpiActiveTrial.textContent = String(m.activeTrial);
+  els.obKpiTrialSub.textContent =
+    trialDays === 0 ? "Free trial disabled (0d)" : `${trialDays}-day default trial`;
+  els.obKpiOrders.textContent = String(state.obOrders.length);
+  els.obKpiOrdersSub.textContent =
+    state.obOrders.length > 0
+      ? `GMV ${formatInr(m.totalOrderValue)} across stores`
+      : "Across all seller stores";
+
+  // Badges
+  if (els.obNavStoresCount) els.obNavStoresCount.textContent = String(state.obStores.length);
+  if (els.obNavOrdersCount) els.obNavOrdersCount.textContent = String(state.obOrders.length);
+
+  const pendingCount = m.pendingReqs.length;
+  [els.obNavPendingBadge, els.obSubnavPendingBadge, els.obMobilePendingBadge].forEach((badge) => {
+    if (!badge) return;
+    if (pendingCount > 0) {
+      badge.textContent = String(pendingCount);
+      badge.classList.remove("hidden");
+    } else {
+      badge.classList.add("hidden");
+    }
+  });
+
+  const obMaintOn = Boolean(state.obConfig.maintenanceMode);
+  els.obNavMaintDot?.classList.toggle("hidden", !obMaintOn);
+
+  // Recent pending list
+  if (m.pendingReqs.length === 0) {
+    els.obOverviewPendingList.innerHTML = `<div class="empty-state">All caught up! No pending OwnBazaar UTR requests right now.</div>`;
+  } else {
+    els.obOverviewPendingList.innerHTML = m.pendingReqs
+      .slice(0, 5)
+      .map(
+        (req) => `
+      <div class="mini-req-card">
+        <div>
+          <div class="mini-req-title">${escapeHtml(getObReqStoreName(req))} &middot; ${formatInr(getObReqAmount(req))}</div>
+          <div class="mini-req-sub">UTR: <code class="mono">${escapeHtml(getObReqUtr(req))}</code> &middot; ${escapeHtml(req.ownerName || "Seller")} (${escapeHtml(req.ownerMobile || req.phone || "—")})</div>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" data-ob-review-req="${escapeHtml(req.id)}">Review</button>
+      </div>`
+      )
+      .join("");
+
+    els.obOverviewPendingList.querySelectorAll("[data-ob-review-req]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.obUtrFilter = "PENDING";
+        state.obUtrSearch = "";
+        if (els.obUtrSearchInput) els.obUtrSearchInput.value = "";
+        syncObUtrFilterPills();
+        renderObUtrRequests();
+        switchTab("ob-approvals");
+      });
+    });
+  }
+
+  // Config Snapshot
+  const cfg = state.obConfig;
+  els.obOverviewConfigSummary.innerHTML = `
+    <div class="config-row"><span>Database ID</span><strong class="mono">${escapeHtml(OWNBAZAAR_DATABASE_ID)}</strong></div>
+    <div class="config-row"><span>Owner UPI ID</span><strong class="mono">${escapeHtml(cfg.ownerUpiId)}</strong></div>
+    <div class="config-row"><span>Payee Name</span><strong>${escapeHtml(cfg.ownerUpiName)}</strong></div>
+    <div class="config-row"><span>3 Paid Plans</span><strong>${formatInr(cfg.planPriceInr || 99)}/30d &middot; ${formatInr(cfg.halfYearlyPriceInr || 499)}/180d &middot; ${formatInr(cfg.yearlyPriceInr || 999)}/365d</strong></div>
+    <div class="config-row"><span>Default Free Trial</span><strong>${trialDays === 0 ? "Disabled (0 days)" : `${trialDays} day${trialDays === 1 ? "" : "s"}`}</strong></div>
+    <div class="config-row"><span>Storefront Base URL</span><strong class="mono">${cfg.storefrontBaseUrl ? escapeHtml(cfg.storefrontBaseUrl) : "Not configured yet"}</strong></div>
+    <div class="config-row"><span>Maintenance Mode</span><strong>${cfg.maintenanceMode ? '<span class="pill pill-danger">ON</span>' : '<span class="pill pill-success">OFF</span>'}</strong></div>
+    <div class="config-row"><span>App Version Policy</span><strong class="mono">Latest v${escapeHtml(cfg.latestAppVersionName || "1.0")} (#${Number(cfg.latestAppVersionCode || 1)}) &middot; Min #${Number(cfg.minSupportedVersionCode || 1)}</strong></div>
+  `;
+}
+
+// --- OwnBazaar UTR Approvals ---
+
+function syncObUtrFilterPills() {
+  els.obUtrFilterPills?.querySelectorAll(".filter-pill").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.obFilter === state.obUtrFilter);
+  });
+}
+
+els.obUtrFilterPills?.querySelectorAll(".filter-pill").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    state.obUtrFilter = btn.dataset.obFilter || "PENDING";
+    syncObUtrFilterPills();
+    renderObUtrRequests();
+  });
+});
+
+els.obUtrSearchInput?.addEventListener("input", (e) => {
+  state.obUtrSearch = e.target.value.trim().toLowerCase();
+  renderObUtrRequests();
+});
+
+function renderObUtrRequests() {
+  if (!els.obUtrRequestsList) return;
+  const pending = state.obRequests.filter((r) => (r.status || "PENDING") === "PENDING");
+  const approved = state.obRequests.filter((r) => r.status === "APPROVED");
+  const rejected = state.obRequests.filter((r) => r.status === "REJECTED");
+
+  els.obCountReqPending.textContent = String(pending.length);
+  els.obCountReqApproved.textContent = String(approved.length);
+  els.obCountReqRejected.textContent = String(rejected.length);
+  els.obCountReqAll.textContent = String(state.obRequests.length);
+
+  let filtered = state.obRequests;
+  if (state.obUtrFilter !== "ALL") {
+    filtered = filtered.filter((r) => (r.status || "PENDING") === state.obUtrFilter);
+  }
+  if (state.obUtrSearch) {
+    const q = state.obUtrSearch;
+    filtered = filtered.filter(
+      (r) =>
+        getObReqUtr(r).toLowerCase().includes(q) ||
+        getObReqStoreName(r).toLowerCase().includes(q) ||
+        String(r.slug || "").toLowerCase().includes(q) ||
+        String(r.ownerName || "").toLowerCase().includes(q) ||
+        String(r.ownerMobile || r.phone || "").toLowerCase().includes(q) ||
+        getObReqStoreId(r).toLowerCase().includes(q)
+    );
+  }
+
+  if (filtered.length === 0) {
+    els.obUtrRequestsList.innerHTML = `<div class="panel empty-state" style="grid-column:1/-1">No OwnBazaar subscription requests found in this filter.</div>`;
+    return;
+  }
+
+  const now = Date.now();
+  els.obUtrRequestsList.innerHTML = filtered
+    .map((req) => {
+      const storeId = getObReqStoreId(req);
+      const receiptSrc = toBase64ImageSrc(getObReqReceipt(req));
+      const isPending = (req.status || "PENDING") === "PENDING";
+      const sub = state.obSubscriptions.get(storeId) || null;
+      const baseMs = Math.max(
+        now,
+        Number(sub?.paidExpiryMillis || 0),
+        Number(sub?.trialExpiryMillis || 0)
+      );
+      const reqPlanDays =
+        Number(req.planDays) > 0
+          ? Math.max(1, Math.min(3650, Math.round(Number(req.planDays))))
+          : req.planType === "YEARLY"
+            ? Number(state.obConfig.yearlyDays || 365)
+            : req.planType === "HALF_YEARLY"
+              ? Number(state.obConfig.halfYearlyDays || 180)
+              : Number(state.obConfig.planDays || 30);
+      const reqPlanLabel =
+        req.planLabel ||
+        (req.planType === "YEARLY"
+          ? "Yearly (365 Days)"
+          : req.planType === "HALF_YEARLY"
+            ? "Half Yearly (180 Days)"
+            : `Monthly (${reqPlanDays} Days)`);
+      const targetExpiryMs = baseMs + reqPlanDays * DAY_MS;
+
+      return `
+      <article class="req-card" data-ob-req-card="${escapeHtml(req.id)}">
+        <div class="req-head">
+          <div>
+            <div class="req-shop">${escapeHtml(getObReqStoreName(req))}</div>
+            <div class="req-owner">${escapeHtml(req.ownerName || "Seller")} &middot; ${escapeHtml(req.ownerMobile || req.phone || "—")}</div>
+          </div>
+          ${statusPillHtml(req.status || "PENDING")}
+        </div>
+
+        <div class="req-utr-box">
+          <div>
+            <div class="req-utr-label">UTR / Reference &middot; ${escapeHtml(reqPlanLabel)}</div>
+            <div class="req-utr-value mono">${escapeHtml(getObReqUtr(req))}</div>
+          </div>
+          <div class="req-amount">${formatInr(getObReqAmount(req))}</div>
+        </div>
+
+        ${
+          receiptSrc
+            ? `<div class="req-receipt-thumb" data-ob-open-receipt="${escapeHtml(req.id)}">
+                 <img src="${receiptSrc}" alt="Payment receipt" />
+                 <div class="req-receipt-info">
+                   Payment Screenshot Attached
+                   <small>Tap to zoom full receipt</small>
+                 </div>
+               </div>`
+            : `<div class="muted-note">No receipt image attached (UTR text only)</div>`
+        }
+
+        <div class="req-meta-row">
+          <span>Submitted: ${formatDateTime(toMillis(req.createdAt))}</span>
+          <span class="mono">${escapeHtml(req.slug || storeId)}</span>
+        </div>
+
+        ${
+          isPending
+            ? `<div class="field">
+                 <input type="text" class="input" data-ob-note-for="${escapeHtml(req.id)}" maxlength="240" placeholder="Optional admin note (shown to seller)..." />
+               </div>
+               <div class="req-actions">
+                 <button type="button" class="btn btn-emerald" data-ob-approve-req="${escapeHtml(req.id)}">Approve +${reqPlanDays}d (Till ${escapeHtml(formatDateShortIst(targetExpiryMs))})</button>
+                 <button type="button" class="btn btn-ghost-danger" data-ob-reject-req="${escapeHtml(req.id)}">Reject</button>
+               </div>`
+            : req.adminNote
+              ? `<div class="muted-note"><strong>Admin Note:</strong> ${escapeHtml(req.adminNote)}</div>`
+              : ""
+        }
+      </article>`;
+    })
+    .join("");
+
+  els.obUtrRequestsList.querySelectorAll("[data-ob-open-receipt]").forEach((el) => {
+    el.addEventListener("click", () => {
+      const req = state.obRequests.find((r) => r.id === el.dataset.obOpenReceipt);
+      if (!req) return;
+      els.receiptModalImg.src = toBase64ImageSrc(getObReqReceipt(req));
+      els.receiptModalMeta.textContent = `${getObReqStoreName(req)} • UTR: ${getObReqUtr(req)} • ${formatInr(getObReqAmount(req))}`;
+      openModal("receipt-modal");
+    });
+  });
+
+  els.obUtrRequestsList.querySelectorAll("[data-ob-approve-req]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const reqId = btn.dataset.obApproveReq;
+      const req = state.obRequests.find((r) => r.id === reqId);
+      if (!req) return;
+      const noteEl = els.obUtrRequestsList.querySelector(`[data-ob-note-for="${CSS.escape(reqId)}"]`);
+      const note = noteEl ? noteEl.value.trim() : "";
+      approveObUtrRequest(req, note, btn);
+    });
+  });
+
+  els.obUtrRequestsList.querySelectorAll("[data-ob-reject-req]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const reqId = btn.dataset.obRejectReq;
+      const req = state.obRequests.find((r) => r.id === reqId);
+      if (!req) return;
+      const noteEl = els.obUtrRequestsList.querySelector(`[data-ob-note-for="${CSS.escape(reqId)}"]`);
+      const note = noteEl ? noteEl.value.trim() : "";
+      askConfirm({
+        title: "Reject OwnBazaar Subscription Request?",
+        message: `Reject UTR ${getObReqUtr(req)} for "${getObReqStoreName(req)}"?`,
+        okLabel: "Reject Request",
+        okClass: "btn-danger",
+        onConfirm: () => rejectObUtrRequest(req, note, btn),
+      });
+    });
+  });
+}
+
+async function approveObUtrRequest(req, note, btn) {
+  if (!state.user) return;
+  const originalText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Approving...";
+
+  const storeId = getObReqStoreId(req);
+  const reqPlanDays =
+    Number(req.planDays) > 0
+      ? Math.max(1, Math.min(3650, Math.round(Number(req.planDays))))
+      : req.planType === "YEARLY"
+        ? Number(state.obConfig.yearlyDays || 365)
+        : req.planType === "HALF_YEARLY"
+          ? Number(state.obConfig.halfYearlyDays || 180)
+          : Number(state.obConfig.planDays || 30);
+  const reqPlanLabel =
+    req.planLabel ||
+    (req.planType === "YEARLY"
+      ? "Yearly (365 Days)"
+      : req.planType === "HALF_YEARLY"
+        ? "Half Yearly (180 Days)"
+        : `Monthly (${reqPlanDays} Days)`);
+  const planPrice = Math.max(
+    1,
+    Math.min(500000, Math.round(getObReqAmount(req) || Number(state.obConfig.planPriceInr) || 99))
+  );
+  const now = Date.now();
+  let approvedUntilLabel = "";
+
+  try {
+    await runTransaction(obDb, async (tx) => {
+      const reqRef = doc(obDb, OWNBAZAAR_COLLECTIONS.subscriptionRequests, req.id);
+      const subRef = doc(obDb, OWNBAZAAR_COLLECTIONS.subscriptions, storeId);
+      const storeRef = doc(obDb, OWNBAZAAR_COLLECTIONS.stores, storeId);
+
+      const reqSnap = await tx.get(reqRef);
+      if (!reqSnap.exists()) throw new Error("Request no longer exists.");
+      if ((reqSnap.data().status || "PENDING") !== "PENDING") {
+        throw new Error(`Request already processed (${reqSnap.data().status}).`);
+      }
+
+      const subSnap = await tx.get(subRef);
+      const storeSnap = await tx.get(storeRef);
+      const existingSub = subSnap.exists() ? subSnap.data() : null;
+      const baseMillis = Math.max(
+        now,
+        Number(existingSub?.paidExpiryMillis || 0),
+        Number(existingSub?.trialExpiryMillis || 0)
+      );
+      const newExpiryMillis = baseMillis + reqPlanDays * DAY_MS;
+      approvedUntilLabel = formatDateShortIst(newExpiryMillis);
+      const cleanNote = (note || `Approved (${reqPlanLabel}) — Valid until ${approvedUntilLabel}`).slice(0, 240);
+
+      tx.update(reqRef, {
+        status: "APPROVED",
+        adminNote: cleanNote,
+        reviewedBy: state.user.uid,
+        updatedAt: serverTimestamp(),
+      });
+
+      const subPayload = {
+        storeId,
+        ownerUid: req.ownerUid || existingSub?.ownerUid || storeSnap.data()?.ownerUid || "",
+        status: "ACTIVE",
+        planType: req.planType || "MONTHLY",
+        planPriceInr: planPrice,
+        planDays: reqPlanDays,
+        paidStartMillis: Number(existingSub?.paidStartMillis || 0) > 0 ? existingSub.paidStartMillis : now,
+        paidExpiryMillis: newExpiryMillis,
+        lastApprovedUtr: getObReqUtr(req).slice(0, 64),
+        updatedAt: serverTimestamp(),
+      };
+
+      if (subSnap.exists()) {
+        tx.update(subRef, subPayload);
+      } else {
+        tx.set(subRef, {
+          ...subPayload,
+          trialStartMillis: now,
+          trialExpiryMillis: now,
+          createdAt: serverTimestamp(),
+        });
+      }
+
+      if (storeSnap.exists()) {
+        tx.update(storeRef, {
+          suspended: false,
+          subscriptionStatus: "ACTIVE",
+          paidExpiryMillis: newExpiryMillis,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    });
+
+    showToast(`Approved OwnBazaar store "${getObReqStoreName(req)}" until ${approvedUntilLabel}!`);
+  } catch (err) {
+    showToast(`OwnBazaar approve failed: ${formatFirestoreError(err)}`, "error");
+    btn.disabled = false;
+    btn.textContent = originalText;
+  }
+}
+
+async function rejectObUtrRequest(req, note, btn) {
+  if (!state.user) return;
+  btn.disabled = true;
+  const storeId = getObReqStoreId(req);
+  const cleanNote = (note || "UTR could not be verified. Please check and resubmit.").slice(0, 240);
+  const now = Date.now();
+
+  try {
+    await runTransaction(obDb, async (tx) => {
+      const reqRef = doc(obDb, OWNBAZAAR_COLLECTIONS.subscriptionRequests, req.id);
+      const subRef = doc(obDb, OWNBAZAAR_COLLECTIONS.subscriptions, storeId);
+
+      const reqSnap = await tx.get(reqRef);
+      if (!reqSnap.exists()) throw new Error("Request not found.");
+      if ((reqSnap.data().status || "PENDING") !== "PENDING") {
+        throw new Error(`Request already processed (${reqSnap.data().status}).`);
+      }
+
+      const subSnap = await tx.get(subRef);
+      const existingSub = subSnap.exists() ? subSnap.data() : null;
+
+      tx.update(reqRef, {
+        status: "REJECTED",
+        adminNote: cleanNote,
+        reviewedBy: state.user.uid,
+        updatedAt: serverTimestamp(),
+      });
+
+      if (subSnap.exists() && existingSub.status !== "SUSPENDED") {
+        tx.update(subRef, {
+          status: computeFallbackStatus(existingSub, now),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    });
+
+    showToast(`Rejected OwnBazaar request for "${getObReqStoreName(req)}".`);
+  } catch (err) {
+    showToast(`Reject failed: ${formatFirestoreError(err)}`, "error");
+    btn.disabled = false;
+  }
+}
+
+// --- OwnBazaar Billing, Trial Days & UPI QR ---
+
+function populateObConfigForms() {
+  if (!els.obBillingForm) return;
+  const cfg = state.obConfig;
+  els.obCfgUpiId.value = cfg.ownerUpiId || "";
+  els.obCfgUpiName.value = cfg.ownerUpiName || "";
+  els.obCfgPlanPrice.value = Number(cfg.planPriceInr) || 99;
+  els.obCfgHalfYearlyPrice.value = Number(cfg.halfYearlyPriceInr) || 499;
+  els.obCfgYearlyPrice.value = Number(cfg.yearlyPriceInr) || 999;
+  els.obCfgStorefrontUrl.value = cfg.storefrontBaseUrl || "";
+  els.obCfgSellerWebUrl.value = cfg.sellerWebBaseUrl || "";
+  els.obCfgTrialDays.value = clampTrialDays(cfg.trialDays);
+  els.obCfgInstructions.value = cfg.instructions || "";
+  state.obPendingQrBase64 = cfg.ownerUpiQrBase64 || "";
+
+  // OwnBazaar System & Updates fields
+  els.obSysMaintToggle.checked = Boolean(cfg.maintenanceMode);
+  els.obMaintWarningBanner.classList.toggle("hidden", !cfg.maintenanceMode);
+  els.obSysMaintMsg.value = cfg.maintenanceMessage || DEFAULT_OWNBAZAAR_CONFIG.maintenanceMessage;
+  els.obSysLatestCode.value = Number(cfg.latestAppVersionCode) || 1;
+  els.obSysLatestName.value = cfg.latestAppVersionName || "1.0";
+  els.obSysMinCode.value = Number(cfg.minSupportedVersionCode) || 1;
+  els.obSysUpdateUrl.value = cfg.updateUrl || "";
+  els.obSysUpdateNotes.value = cfg.updateNotes || "";
+
+  syncObFormIndicators();
+  updateObBillingPreview();
+}
+
+function syncObFormIndicators() {
+  if (!els.obBillingLastUpdated) return;
+  const updatedMs = toMillis(state.obConfig.updatedAt);
+  els.obBillingLastUpdated.textContent = updatedMs
+    ? `Last synced: ${formatDateTime(updatedMs)}`
+    : "Using default OwnBazaar config (click Publish to initialize)";
+}
+
+function updateObBillingPreview() {
+  if (!els.obPreviewPriceTitle) return;
+  const upiId = els.obCfgUpiId.value.trim() || "sarfu.tech@upi";
+  const upiName = els.obCfgUpiName.value.trim() || "OwnBazaar • Sarfu Tech";
+  const price = Math.max(1, Math.round(Number(els.obCfgPlanPrice.value) || 99));
+  const halfYearlyPrice = Math.max(1, Math.round(Number(els.obCfgHalfYearlyPrice.value) || 499));
+  const yearlyPrice = Math.max(1, Math.round(Number(els.obCfgYearlyPrice.value) || 999));
+  const trialDays = clampTrialDays(els.obCfgTrialDays.value);
+  const instructions = els.obCfgInstructions.value.trim();
+  const qrSrc = toBase64ImageSrc(state.obPendingQrBase64);
+
+  els.obPreviewPriceTitle.textContent = `${formatInr(price)}/30d • ${formatInr(halfYearlyPrice)}/180d • ${formatInr(yearlyPrice)}/365d`;
+  els.obPreviewTrialLabel.textContent =
+    trialDays === 0
+      ? "Free trial disabled — paid subscription required"
+      : `New stores get ${trialDays}-day free trial`;
+  els.obPreviewPayeeName.textContent = upiName;
+  els.obPreviewUpiId.textContent = `UPI ID: ${upiId}`;
+  els.obPreviewInstructions.textContent = instructions;
+
+  if (qrSrc) {
+    els.obPreviewQrImg.src = qrSrc;
+    els.obPreviewQrImg.classList.remove("hidden");
+    els.obPreviewQrEmpty.classList.add("hidden");
+    els.obQrUploadPreviewImg.src = qrSrc;
+    els.obQrUploadPreviewWrap.classList.remove("hidden");
+    els.obQrClearBtn.classList.remove("hidden");
+    const kb = Math.round((state.obPendingQrBase64.length * 3) / 4 / 1024);
+    els.obQrSizeHint.textContent = `QR ready (~${kb} KB raw Base64) — synced to OwnBazaar`;
+  } else {
+    els.obPreviewQrImg.classList.add("hidden");
+    els.obPreviewQrEmpty.classList.remove("hidden");
+    els.obQrUploadPreviewWrap.classList.add("hidden");
+    els.obQrClearBtn.classList.add("hidden");
+    els.obQrSizeHint.textContent =
+      "Optional — OwnBazaar also auto-generates dynamic amount QR from your UPI ID above.";
+  }
+}
+
+[
+  els.obCfgUpiId,
+  els.obCfgUpiName,
+  els.obCfgPlanPrice,
+  els.obCfgHalfYearlyPrice,
+  els.obCfgYearlyPrice,
+  els.obCfgTrialDays,
+  els.obCfgInstructions,
+]
+  .filter(Boolean)
+  .forEach((input) => input.addEventListener("input", updateObBillingPreview));
+
+document.querySelectorAll(".ob-cfg-trial-chip").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    els.obCfgTrialDays.value = btn.dataset.obTrialDays;
+    updateObBillingPreview();
+  });
+});
+
+async function handleObQrFile(file) {
+  try {
+    const rawBase64 = await compressImageToRawBase64(file, 512, MAX_QR_BASE64_LEN, true);
+    state.obPendingQrBase64 = rawBase64;
+    updateObBillingPreview();
+    showToast("OwnBazaar QR compressed & ready! Click Publish to sync.");
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+els.obQrPickBtn?.addEventListener("click", () => els.obQrFileInput.click());
+els.obQrFileInput?.addEventListener("change", (e) => {
+  const file = e.target.files?.[0];
+  if (file) handleObQrFile(file);
+  e.target.value = "";
+});
+els.obQrClearBtn?.addEventListener("click", () => {
+  state.obPendingQrBase64 = "";
+  updateObBillingPreview();
+  showToast("QR cleared from draft. Click Publish to apply.");
+});
+if (els.obQrDropzone) {
+  ["dragenter", "dragover"].forEach((evt) => {
+    els.obQrDropzone.addEventListener(evt, (e) => {
+      e.preventDefault();
+      els.obQrDropzone.classList.add("dragover");
+    });
+  });
+  ["dragleave", "drop"].forEach((evt) => {
+    els.obQrDropzone.addEventListener(evt, (e) => {
+      e.preventDefault();
+      els.obQrDropzone.classList.remove("dragover");
+    });
+  });
+  els.obQrDropzone.addEventListener("drop", (e) => {
+    const file = e.dataTransfer?.files?.[0];
+    if (file) handleObQrFile(file);
+  });
+}
+
+function buildFullObConfigPayload(overrides = {}) {
+  const cur = state.obConfig;
+  return {
+    ownerUpiId: String(overrides.ownerUpiId ?? cur.ownerUpiId ?? DEFAULT_OWNBAZAAR_CONFIG.ownerUpiId)
+      .trim()
+      .slice(0, 100),
+    ownerUpiName: String(overrides.ownerUpiName ?? cur.ownerUpiName ?? DEFAULT_OWNBAZAAR_CONFIG.ownerUpiName)
+      .trim()
+      .slice(0, 100),
+    ownerUpiQrBase64: String(overrides.ownerUpiQrBase64 ?? cur.ownerUpiQrBase64 ?? ""),
+    planPriceInr: Math.max(1, Math.min(500000, Math.round(Number(overrides.planPriceInr ?? cur.planPriceInr ?? 99)))),
+    planDays: Math.max(1, Math.min(3650, Math.round(Number(overrides.planDays ?? cur.planDays ?? 30)))),
+    halfYearlyPriceInr: Math.max(
+      1,
+      Math.min(500000, Math.round(Number(overrides.halfYearlyPriceInr ?? cur.halfYearlyPriceInr ?? 499)))
+    ),
+    halfYearlyDays: Math.max(
+      1,
+      Math.min(3650, Math.round(Number(overrides.halfYearlyDays ?? cur.halfYearlyDays ?? 180)))
+    ),
+    yearlyPriceInr: Math.max(
+      1,
+      Math.min(500000, Math.round(Number(overrides.yearlyPriceInr ?? cur.yearlyPriceInr ?? 999)))
+    ),
+    yearlyDays: Math.max(1, Math.min(3650, Math.round(Number(overrides.yearlyDays ?? cur.yearlyDays ?? 365)))),
+    trialDays: clampTrialDays(overrides.trialDays ?? cur.trialDays ?? 7),
+    instructions: String(overrides.instructions ?? cur.instructions ?? DEFAULT_OWNBAZAAR_CONFIG.instructions)
+      .trim()
+      .slice(0, 600),
+    storefrontBaseUrl: String(overrides.storefrontBaseUrl ?? cur.storefrontBaseUrl ?? "")
+      .trim()
+      .slice(0, 500),
+    sellerWebBaseUrl: String(overrides.sellerWebBaseUrl ?? cur.sellerWebBaseUrl ?? "")
+      .trim()
+      .slice(0, 500),
+    maintenanceMode: Boolean(overrides.maintenanceMode ?? cur.maintenanceMode ?? false),
+    maintenanceMessage: String(
+      overrides.maintenanceMessage ?? cur.maintenanceMessage ?? DEFAULT_OWNBAZAAR_CONFIG.maintenanceMessage
+    )
+      .trim()
+      .slice(0, 400),
+    latestAppVersionCode: Math.max(
+      1,
+      Math.min(100000, Math.round(Number(overrides.latestAppVersionCode ?? cur.latestAppVersionCode ?? 1)))
+    ),
+    latestAppVersionName: String(overrides.latestAppVersionName ?? cur.latestAppVersionName ?? "1.0")
+      .trim()
+      .slice(0, 40),
+    minSupportedVersionCode: Math.max(
+      1,
+      Math.min(100000, Math.round(Number(overrides.minSupportedVersionCode ?? cur.minSupportedVersionCode ?? 1)))
+    ),
+    updateUrl: String(overrides.updateUrl ?? cur.updateUrl ?? "").trim().slice(0, 500),
+    updateNotes: String(overrides.updateNotes ?? cur.updateNotes ?? "").trim().slice(0, 500),
+    telegramWebhookUrl: String(
+      overrides.telegramWebhookUrl ?? cur.telegramWebhookUrl ?? state.appConfig.telegramWebhookUrl ?? ""
+    )
+      .trim()
+      .slice(0, 500),
+    adminPanelUrl: String(overrides.adminPanelUrl ?? cur.adminPanelUrl ?? state.appConfig.adminPanelUrl ?? "")
+      .trim()
+      .slice(0, 500),
+    notifyOnNewAccount: Boolean(overrides.notifyOnNewAccount ?? (cur.notifyOnNewAccount !== false)),
+    notifyOnUtrSubmit: Boolean(overrides.notifyOnUtrSubmit ?? (cur.notifyOnUtrSubmit !== false)),
+    updatedAt: serverTimestamp(),
+  };
+}
+
+els.obBillingForm?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const upiId = els.obCfgUpiId.value.trim();
+  const upiName = els.obCfgUpiName.value.trim();
+  const price = Math.round(Number(els.obCfgPlanPrice.value));
+  const halfYearlyPrice = Math.round(Number(els.obCfgHalfYearlyPrice.value));
+  const yearlyPrice = Math.round(Number(els.obCfgYearlyPrice.value));
+  const storefrontBaseUrl = els.obCfgStorefrontUrl.value.trim();
+  const sellerWebBaseUrl = els.obCfgSellerWebUrl.value.trim();
+  const trialDays = Math.round(Number(els.obCfgTrialDays.value));
+  const instructions = els.obCfgInstructions.value.trim();
+
+  if (upiId.length < 3) return showToast("UPI ID must be at least 3 characters.", "error");
+  if (!upiName) return showToast("Beneficiary name is required.", "error");
+  if (!Number.isInteger(price) || price < 1 || price > 500000)
+    return showToast("Monthly plan price must be between ₹1 and ₹500,000.", "error");
+  if (!Number.isInteger(halfYearlyPrice) || halfYearlyPrice < 1 || halfYearlyPrice > 500000)
+    return showToast("Half Yearly plan price must be between ₹1 and ₹500,000.", "error");
+  if (!Number.isInteger(yearlyPrice) || yearlyPrice < 1 || yearlyPrice > 500000)
+    return showToast("Yearly plan price must be between ₹1 and ₹500,000.", "error");
+  if (storefrontBaseUrl && !storefrontBaseUrl.startsWith("https://"))
+    return showToast("Storefront Base URL must start with https://", "error");
+  if (sellerWebBaseUrl && !sellerWebBaseUrl.startsWith("https://"))
+    return showToast("Seller Web URL must start with https://", "error");
+  if (!Number.isInteger(trialDays) || trialDays < 0 || trialDays > 90)
+    return showToast("Free trial days must be between 0 and 90.", "error");
+  if (!instructions) return showToast("Payment instructions are required.", "error");
+
+  els.obSaveBillingBtn.disabled = true;
+  els.obSaveBillingBtn.textContent = "Publishing...";
+  try {
+    const payload = buildFullObConfigPayload({
+      ownerUpiId: upiId,
+      ownerUpiName: upiName,
+      ownerUpiQrBase64: state.obPendingQrBase64,
+      planPriceInr: price,
+      planDays: 30,
+      halfYearlyPriceInr: halfYearlyPrice,
+      halfYearlyDays: 180,
+      yearlyPriceInr: yearlyPrice,
+      yearlyDays: 365,
+      storefrontBaseUrl,
+      sellerWebBaseUrl,
+      trialDays,
+      instructions,
+    });
+    await setDoc(doc(obDb, OWNBAZAAR_COLLECTIONS.config, OWNBAZAAR_CONFIG_DOC_ID), payload, {
+      merge: true,
+    });
+    showToast(`OwnBazaar Billing synced! Plans (₹${price}/₹${halfYearlyPrice}/₹${yearlyPrice}), Trial (${trialDays}d) & UPI live.`);
+  } catch (err) {
+    showToast(`Failed to publish OwnBazaar billing: ${formatFirestoreError(err)}`, "error");
+  } finally {
+    els.obSaveBillingBtn.disabled = false;
+    els.obSaveBillingBtn.textContent = "Publish OwnBazaar Billing Live";
+  }
+});
+
+// --- OwnBazaar All Online Stores + Suspend / Manage Plan & Days ---
+
+els.obStoreFilterPills?.querySelectorAll(".filter-pill").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    state.obStoreFilter = btn.dataset.obStoreFilter || "ALL";
+    els.obStoreFilterPills.querySelectorAll(".filter-pill").forEach((b) => {
+      b.classList.toggle("active", b.dataset.obStoreFilter === state.obStoreFilter);
+    });
+    renderObStores();
+  });
+});
+
+els.obStoreSearchInput?.addEventListener("input", (e) => {
+  state.obStoreSearch = e.target.value.trim().toLowerCase();
+  renderObStores();
+});
+
+function renderObStores() {
+  if (!els.obStoresTableBody) return;
+  const now = Date.now();
+
+  const productCountMap = new Map();
+  state.obProducts.forEach((p) => {
+    const sid = String(p.storeId || p.shopId || "");
+    if (sid) productCountMap.set(sid, (productCountMap.get(sid) || 0) + 1);
+  });
+
+  const orderCountMap = new Map();
+  state.obOrders.forEach((o) => {
+    const sid = String(o.storeId || o.shopId || "");
+    if (sid) orderCountMap.set(sid, (orderCountMap.get(sid) || 0) + 1);
+  });
+
+  const enriched = state.obStores.map((store) => {
+    const storeId = getObStoreId(store);
+    const sub = state.obSubscriptions.get(storeId) || null;
+    const user = state.obUsers.get(store.ownerUid) || null;
+    const effStatus =
+      store.suspended === true || store.status === "SUSPENDED"
+        ? "SUSPENDED"
+        : computeEffectiveStatus(sub, now);
+    const expiryMs = sub
+      ? Math.max(Number(sub.paidExpiryMillis || 0), Number(sub.trialExpiryMillis || 0))
+      : Math.max(Number(store.paidExpiryMillis || 0), Number(store.trialExpiryMillis || 0));
+    const daysLeft = expiryMs > now ? Math.ceil((expiryMs - now) / DAY_MS) : 0;
+    const productsCount = productCountMap.get(storeId) ?? Number(store.productCount || 0);
+    const ordersCount = orderCountMap.get(storeId) ?? Number(store.orderCount || 0);
+    return { store, storeId, sub, user, effStatus, expiryMs, daysLeft, productsCount, ordersCount };
+  });
+
+  els.obCountStoreAll.textContent = String(enriched.length);
+  els.obCountStoreActive.textContent = String(
+    enriched.filter((x) => x.effStatus === "ACTIVE" || (x.effStatus === "EXPIRING_SOON" && Number(x.sub?.paidExpiryMillis || 0) > now)).length
+  );
+  els.obCountStoreTrial.textContent = String(
+    enriched.filter((x) => x.effStatus === "TRIAL_ACTIVE" || (x.effStatus === "EXPIRING_SOON" && Number(x.sub?.paidExpiryMillis || 0) <= now)).length
+  );
+  els.obCountStorePending.textContent = String(enriched.filter((x) => x.effStatus === "PAYMENT_PENDING").length);
+  els.obCountStoreExpired.textContent = String(
+    enriched.filter((x) => x.effStatus === "EXPIRED" || x.effStatus === "TRIAL_EXPIRED" || x.effStatus === "NO_SUB").length
+  );
+  els.obCountStoreSuspended.textContent = String(enriched.filter((x) => x.effStatus === "SUSPENDED").length);
+
+  let rows = enriched;
+  if (state.obStoreFilter === "ACTIVE") {
+    rows = rows.filter((x) => x.effStatus === "ACTIVE" || (x.effStatus === "EXPIRING_SOON" && Number(x.sub?.paidExpiryMillis || 0) > now));
+  } else if (state.obStoreFilter === "TRIAL") {
+    rows = rows.filter((x) => x.effStatus === "TRIAL_ACTIVE" || (x.effStatus === "EXPIRING_SOON" && Number(x.sub?.paidExpiryMillis || 0) <= now));
+  } else if (state.obStoreFilter === "PAYMENT_PENDING") {
+    rows = rows.filter((x) => x.effStatus === "PAYMENT_PENDING");
+  } else if (state.obStoreFilter === "EXPIRED") {
+    rows = rows.filter((x) => x.effStatus === "EXPIRED" || x.effStatus === "TRIAL_EXPIRED" || x.effStatus === "NO_SUB");
+  } else if (state.obStoreFilter === "SUSPENDED") {
+    rows = rows.filter((x) => x.effStatus === "SUSPENDED");
+  }
+
+  if (state.obStoreSearch) {
+    const q = state.obStoreSearch;
+    rows = rows.filter(
+      (x) =>
+        getObStoreName(x.store).toLowerCase().includes(q) ||
+        getObStoreSlug(x.store).toLowerCase().includes(q) ||
+        getObStoreOwnerName(x.store).toLowerCase().includes(q) ||
+        getObStoreMobile(x.store).toLowerCase().includes(q) ||
+        (x.user?.email || "").toLowerCase().includes(q) ||
+        x.storeId.toLowerCase().includes(q)
+    );
+  }
+
+  if (rows.length === 0) {
+    els.obStoresTableBody.innerHTML = "";
+    els.obStoresEmptyState.classList.remove("hidden");
+    return;
+  }
+
+  els.obStoresEmptyState.classList.add("hidden");
+  els.obStoresTableBody.innerHTML = rows
+    .map(({ store, storeId, user, effStatus, expiryMs, daysLeft, productsCount, ordersCount }) => {
+      const isSuspended = effStatus === "SUSPENDED";
+      const slug = getObStoreSlug(store);
+      const liveUrl = buildObStorefrontUrl(slug);
+      return `
+      <tr>
+        <td>
+          <div class="cell-title">${escapeHtml(getObStoreName(store))}</div>
+          <div class="cell-sub mono">${escapeHtml(slug ? `/${slug}` : storeId)}</div>
+          ${
+            liveUrl
+              ? `<a href="${escapeHtml(liveUrl)}" target="_blank" rel="noopener noreferrer" class="ob-store-url-link">Open Live Store &#8599;</a>`
+              : ""
+          }
+        </td>
+        <td>
+          <div class="cell-title">${escapeHtml(getObStoreOwnerName(store))}</div>
+          <div class="cell-sub">${escapeHtml(getObStoreMobile(store))}${user?.email ? ` &middot; ${escapeHtml(user.email)}` : ""}</div>
+        </td>
+        <td>${statusPillHtml(effStatus)}</td>
+        <td>
+          <div class="cell-title">${expiryMs ? formatDateShortIst(expiryMs) : "—"}</div>
+          <div class="cell-sub">${daysLeft > 0 ? `${daysLeft} day${daysLeft === 1 ? "" : "s"} left` : "Expired / Locked"}</div>
+        </td>
+        <td>
+          <div class="cell-title">${productsCount} Products</div>
+          <div class="cell-sub">${ordersCount} Orders</div>
+        </td>
+        <td class="text-right">
+          <div class="row-actions">
+            <button type="button" class="btn btn-primary btn-sm" data-ob-extend-store="${escapeHtml(storeId)}">Manage Plan / Days</button>
+            ${
+              isSuspended
+                ? `<button type="button" class="btn btn-emerald btn-sm" data-ob-unsuspend-store="${escapeHtml(storeId)}">Reactivate</button>`
+                : `<button type="button" class="btn btn-ghost-danger btn-sm" data-ob-suspend-store="${escapeHtml(storeId)}">Suspend</button>`
+            }
+          </div>
+        </td>
+      </tr>`;
+    })
+    .join("");
+
+  els.obStoresTableBody.querySelectorAll("[data-ob-extend-store]").forEach((btn) => {
+    btn.addEventListener("click", () => openObStoreManageModal(btn.dataset.obExtendStore));
+  });
+
+  els.obStoresTableBody.querySelectorAll("[data-ob-suspend-store]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const storeId = btn.dataset.obSuspendStore;
+      const store = state.obStores.find((s) => getObStoreId(s) === storeId);
+      if (!store) return;
+      askConfirm({
+        title: `Suspend "${getObStoreName(store)}"?`,
+        message: "This immediately pauses both the seller app and public storefront URL until you reactivate it.",
+        okLabel: "Suspend Store",
+        okClass: "btn-danger",
+        onConfirm: () => setObStoreSuspended(store, true),
+      });
+    });
+  });
+
+  els.obStoresTableBody.querySelectorAll("[data-ob-unsuspend-store]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const storeId = btn.dataset.obUnsuspendStore;
+      const store = state.obStores.find((s) => getObStoreId(s) === storeId);
+      if (!store) return;
+      setObStoreSuspended(store, false);
+    });
+  });
+}
+
+function openObStoreManageModal(storeId) {
+  const store = state.obStores.find((s) => getObStoreId(s) === storeId);
+  if (!store) return;
+  const sub = state.obSubscriptions.get(storeId) || null;
+  const now = Date.now();
+  const paidExp = Number(sub?.paidExpiryMillis || 0);
+  const trialExp = Number(sub?.trialExpiryMillis || 0);
+  const paidDaysLeft = paidExp > now ? Math.ceil((paidExp - now) / DAY_MS) : 0;
+  const trialDaysLeft = trialExp > now ? Math.ceil((trialExp - now) / DAY_MS) : 0;
+  const effStatus =
+    store.suspended === true || store.status === "SUSPENDED"
+      ? "SUSPENDED"
+      : computeEffectiveStatus(sub, now);
+
+  state.extendTargetApp = "OWNBAZAAR";
+  state.extendShopId = storeId;
+  els.extendShopDesc.textContent = `[OwnBazaar] Manage monthly validity, paid days, or free trial days for "${getObStoreName(store)}" (${getObStoreOwnerName(store)}).`;
+  els.extendCurrentSummary.innerHTML = `
+    <div><strong>Current Status:</strong> ${escapeHtml(effStatus.replace(/_/g, " "))}</div>
+    <div><strong>Paid Expiry:</strong> ${paidExp > 0 ? `${escapeHtml(formatDateShortIst(paidExp))} (${paidDaysLeft}d left)` : "None"}</div>
+    <div><strong>Trial Expiry:</strong> ${trialExp > 0 ? `${escapeHtml(formatDateShortIst(trialExp))} (${trialDaysLeft}d left)` : "None"}</div>
+  `;
+
+  els.extendMonthsInput.value = 1;
+  els.paidExactDaysInput.value = paidDaysLeft;
+  els.trialExactDaysInput.value =
+    trialDaysLeft > 0 ? Math.min(90, trialDaysLeft) : clampTrialDays(state.obConfig.trialDays);
+  els.extendNoteInput.value = "";
+
+  setShopManageMode("monthly");
+  openModal("extend-modal");
+}
+
+async function applyObStorePlanAdjustment() {
+  const storeId = state.extendShopId;
+  const store = state.obStores.find((s) => getObStoreId(s) === storeId);
+  if (!store) return;
+
+  const mode = state.manageMode;
+  const refNote = (els.extendNoteInput.value.trim() || "ADMIN_ADJUSTED").slice(0, 64);
+  const planPrice = Math.max(1, Math.min(100000, Math.round(Number(state.obConfig.planPriceInr) || 99)));
+  const now = Date.now();
+  let successSummary = "";
+
+  els.confirmExtendBtn.disabled = true;
+  els.confirmExtendBtn.textContent = "Syncing...";
+
+  try {
+    await runTransaction(obDb, async (tx) => {
+      const subRef = doc(obDb, OWNBAZAAR_COLLECTIONS.subscriptions, storeId);
+      const storeRef = doc(obDb, OWNBAZAAR_COLLECTIONS.stores, storeId);
+      const subSnap = await tx.get(subRef);
+      const storeSnap = await tx.get(storeRef);
+      const existingSub = subSnap.exists() ? subSnap.data() : null;
+
+      const existingTrialStart = Number(existingSub?.trialStartMillis || 0) || now;
+      const existingTrialExp = Number(existingSub?.trialExpiryMillis || 0);
+      const existingPaidStart = Number(existingSub?.paidStartMillis || 0);
+      const existingPaidExp = Number(existingSub?.paidExpiryMillis || 0);
+
+      let updatePayload = {};
+      if (mode === "monthly") {
+        const months = Math.round(Number(els.extendMonthsInput.value));
+        if (!Number.isInteger(months) || months < 1 || months > 36) {
+          throw new Error("Enter valid months between 1 and 36.");
+        }
+        const baseMillis = Math.max(now, existingPaidExp, existingTrialExp);
+        const newExpiryMillis = nextFirstOfMonthIstMillis(baseMillis, months);
+        const effectiveDays = Math.max(1, Math.min(3650, Math.round((newExpiryMillis - now) / DAY_MS)));
+        const label = formatDateShortIst(newExpiryMillis);
+        updatePayload = {
+          status: "ACTIVE",
+          planPriceInr: planPrice,
+          planDays: effectiveDays,
+          paidStartMillis: existingPaidStart > 0 ? existingPaidStart : now,
+          paidExpiryMillis: newExpiryMillis,
+          lastApprovedUtr: refNote,
+        };
+        successSummary = `Activated OwnBazaar store "${getObStoreName(store)}" until ${label}!`;
+      } else if (mode === "paid-days") {
+        const days = Math.round(Number(els.paidExactDaysInput.value));
+        if (!Number.isInteger(days) || days < 0 || days > 3650) {
+          throw new Error("Enter valid paid days between 0 and 3650.");
+        }
+        if (days === 0) {
+          const expiredPaidMs = Math.max(1, now - 1000);
+          updatePayload = {
+            status: existingTrialExp > now ? "TRIAL_ACTIVE" : "EXPIRED",
+            planPriceInr: planPrice,
+            planDays: Math.max(1, Number(existingSub?.planDays || 30)),
+            paidStartMillis: existingPaidStart > 0 ? existingPaidStart : expiredPaidMs,
+            paidExpiryMillis: expiredPaidMs,
+            lastApprovedUtr: refNote,
+          };
+          successSummary = `Expired paid plan immediately for "${getObStoreName(store)}".`;
+        } else {
+          const newExpiryMillis = now + days * DAY_MS;
+          const label = formatDateShortIst(newExpiryMillis);
+          updatePayload = {
+            status: "ACTIVE",
+            planPriceInr: planPrice,
+            planDays: Math.max(1, Math.min(3650, days)),
+            paidStartMillis: existingPaidStart > 0 ? existingPaidStart : now,
+            paidExpiryMillis: newExpiryMillis,
+            lastApprovedUtr: refNote,
+          };
+          successSummary = `Updated "${getObStoreName(store)}" paid validity to ${days}d (till ${label}).`;
+        }
+      } else {
+        const days = Math.round(Number(els.trialExactDaysInput.value));
+        if (!Number.isInteger(days) || days < 0 || days > 90) {
+          throw new Error("Enter valid trial days between 0 and 90.");
+        }
+        const paidStillActive = existingPaidExp > now;
+        if (days === 0) {
+          updatePayload = {
+            status: paidStillActive ? "ACTIVE" : "TRIAL_EXPIRED",
+            trialStartMillis: existingTrialStart,
+            trialExpiryMillis: Math.max(existingTrialStart, now - 1000),
+          };
+          successSummary = `Ended free trial for "${getObStoreName(store)}".`;
+        } else {
+          const newTrialExp = now + days * DAY_MS;
+          const label = formatDateShortIst(newTrialExp);
+          updatePayload = {
+            status: paidStillActive ? "ACTIVE" : "TRIAL_ACTIVE",
+            trialStartMillis: existingTrialStart,
+            trialExpiryMillis: newTrialExp,
+          };
+          successSummary = `Updated "${getObStoreName(store)}" free trial to ${days}d (till ${label}).`;
+        }
+      }
+
+      if (subSnap.exists()) {
+        tx.update(subRef, { ...updatePayload, updatedAt: serverTimestamp() });
+      } else {
+        tx.set(subRef, {
+          storeId,
+          ownerUid: store.ownerUid || "",
+          status: updatePayload.status || "TRIAL_EXPIRED",
+          planPriceInr: planPrice,
+          planDays: updatePayload.planDays || 30,
+          trialStartMillis: updatePayload.trialStartMillis ?? now,
+          trialExpiryMillis: updatePayload.trialExpiryMillis ?? now,
+          paidStartMillis: updatePayload.paidStartMillis ?? 0,
+          paidExpiryMillis: updatePayload.paidExpiryMillis ?? 0,
+          lastApprovedUtr: updatePayload.lastApprovedUtr ?? refNote,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      if (storeSnap.exists()) {
+        tx.update(storeRef, {
+          suspended: false,
+          subscriptionStatus: updatePayload.status,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    });
+
+    closeModal("extend-modal");
+    showToast(successSummary);
+  } catch (err) {
+    showToast(`OwnBazaar update failed: ${formatFirestoreError(err)}`, "error");
+  } finally {
+    els.confirmExtendBtn.disabled = false;
+    els.confirmExtendBtn.textContent = "Apply Changes Now";
+  }
+}
+
+async function setObStoreSuspended(store, suspend) {
+  const storeId = getObStoreId(store);
+  const sub = state.obSubscriptions.get(storeId);
+  const now = Date.now();
+  const planPrice = Math.max(1, Math.min(100000, Math.round(Number(state.obConfig.planPriceInr) || 99)));
+  const planDays = Math.max(1, Math.min(3650, Math.round(Number(state.obConfig.planDays) || 30)));
+  const nextStatus = suspend ? "SUSPENDED" : computeFallbackStatus(sub, now);
+
+  try {
+    const subRef = doc(obDb, OWNBAZAAR_COLLECTIONS.subscriptions, storeId);
+    const storeRef = doc(obDb, OWNBAZAAR_COLLECTIONS.stores, storeId);
+
+    if (sub) {
+      await updateDoc(subRef, {
+        status: nextStatus,
+        planPriceInr: Number(sub.planPriceInr) >= 1 ? Math.round(Number(sub.planPriceInr)) : planPrice,
+        planDays: Number(sub.planDays) >= 1 ? Math.round(Number(sub.planDays)) : planDays,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(subRef, {
+        storeId,
+        ownerUid: store.ownerUid || "",
+        status: nextStatus,
+        planPriceInr: planPrice,
+        planDays,
+        trialStartMillis: now,
+        trialExpiryMillis: now,
+        paidStartMillis: 0,
+        paidExpiryMillis: 0,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    // Update store document so public storefront & seller app lock immediately
+    await setDoc(
+      storeRef,
+      {
+        suspended: suspend,
+        subscriptionStatus: nextStatus,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+
+    showToast(
+      suspend
+        ? `OwnBazaar store "${getObStoreName(store)}" suspended.`
+        : `OwnBazaar store "${getObStoreName(store)}" reactivated!`
+    );
+  } catch (err) {
+    showToast(`OwnBazaar action failed: ${formatFirestoreError(err)}`, "error");
+  }
+}
+
+// --- OwnBazaar Live Orders ---
+
+els.obOrderFilterPills?.querySelectorAll(".filter-pill").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    state.obOrderFilter = btn.dataset.obOrderFilter || "ALL";
+    els.obOrderFilterPills.querySelectorAll(".filter-pill").forEach((b) => {
+      b.classList.toggle("active", b.dataset.obOrderFilter === state.obOrderFilter);
+    });
+    renderObOrders();
+  });
+});
+
+els.obOrderSearchInput?.addEventListener("input", (e) => {
+  state.obOrderSearch = e.target.value.trim().toLowerCase();
+  renderObOrders();
+});
+
+function normalizeOrderStatus(raw) {
+  const s = String(raw || "PENDING").toUpperCase();
+  if (s === "COMPLETED" || s === "DELIVERED") return "DELIVERED";
+  if (s === "CONFIRMED" || s === "ACCEPTED" || s === "PACKED" || s === "SHIPPED") return "CONFIRMED";
+  if (s === "CANCELLED" || s === "REJECTED") return "CANCELLED";
+  return "PENDING";
+}
+
+function renderObOrders() {
+  if (!els.obOrdersTableBody) return;
+  const storeNameMap = new Map();
+  state.obStores.forEach((s) => storeNameMap.set(getObStoreId(s), getObStoreName(s)));
+
+  const normalized = state.obOrders.map((o) => {
+    const storeId = String(o.storeId || o.shopId || "");
+    const storeName = o.storeName || storeNameMap.get(storeId) || storeId || "Store";
+    const statusNorm = normalizeOrderStatus(o.status);
+    const total = Number(o.totalAmount ?? o.grandTotal ?? o.totalInr ?? 0);
+    const customerName = String(o.customerName || o.buyerName || "Customer");
+    const customerPhone = String(o.customerPhone || o.customerMobile || o.phone || "—");
+    const paymentMode = String(o.paymentMethod || o.paymentMode || "COD");
+    const createdMs = toMillis(o.createdAt || o.orderDate);
+    return { order: o, storeId, storeName, statusNorm, total, customerName, customerPhone, paymentMode, createdMs };
+  });
+
+  els.obCountOrderAll.textContent = String(normalized.length);
+  els.obCountOrderPending.textContent = String(normalized.filter((x) => x.statusNorm === "PENDING").length);
+  els.obCountOrderConfirmed.textContent = String(normalized.filter((x) => x.statusNorm === "CONFIRMED").length);
+  els.obCountOrderDelivered.textContent = String(normalized.filter((x) => x.statusNorm === "DELIVERED").length);
+  els.obCountOrderCancelled.textContent = String(normalized.filter((x) => x.statusNorm === "CANCELLED").length);
+
+  let rows = normalized;
+  if (state.obOrderFilter !== "ALL") {
+    rows = rows.filter((x) => x.statusNorm === state.obOrderFilter);
+  }
+  if (state.obOrderSearch) {
+    const q = state.obOrderSearch;
+    rows = rows.filter(
+      (x) =>
+        x.order.id.toLowerCase().includes(q) ||
+        String(x.order.orderNumber || "").toLowerCase().includes(q) ||
+        x.storeName.toLowerCase().includes(q) ||
+        x.customerName.toLowerCase().includes(q) ||
+        x.customerPhone.toLowerCase().includes(q)
+    );
+  }
+
+  if (rows.length === 0) {
+    els.obOrdersTableBody.innerHTML = "";
+    els.obOrdersEmptyState.classList.remove("hidden");
+    return;
+  }
+
+  els.obOrdersEmptyState.classList.add("hidden");
+  els.obOrdersTableBody.innerHTML = rows
+    .slice(0, 100)
+    .map(({ order, storeName, statusNorm, total, customerName, customerPhone, paymentMode, createdMs }) => {
+      const pillCls =
+        statusNorm === "DELIVERED"
+          ? "pill-success"
+          : statusNorm === "CONFIRMED"
+            ? "pill-primary"
+            : statusNorm === "CANCELLED"
+              ? "pill-danger"
+              : "pill-warning";
+      return `
+      <tr>
+        <td>
+          <div class="cell-title mono">#${escapeHtml(order.orderNumber || order.id.slice(0, 8))}</div>
+          <div class="cell-sub">${escapeHtml(formatDateTime(createdMs))}</div>
+        </td>
+        <td>
+          <div class="cell-title">${escapeHtml(storeName)}</div>
+          <div class="cell-sub mono">${escapeHtml(order.storeSlug || order.storeId || "—")}</div>
+        </td>
+        <td>
+          <div class="cell-title">${escapeHtml(customerName)}</div>
+          <div class="cell-sub">${escapeHtml(customerPhone)}</div>
+        </td>
+        <td>
+          <div class="cell-title">${formatInr(total)}</div>
+          <div class="cell-sub">${escapeHtml(paymentMode)}</div>
+        </td>
+        <td><span class="pill ${pillCls}">${escapeHtml(order.status || statusNorm)}</span></td>
+      </tr>`;
+    })
+    .join("");
+}
+
+// --- OwnBazaar System, Maintenance & App Version Control ---
+
+els.obSysMaintToggle?.addEventListener("change", () => {
+  els.obMaintWarningBanner?.classList.toggle("hidden", !els.obSysMaintToggle.checked);
+});
+
+els.obSystemForm?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const maintMode = els.obSysMaintToggle.checked;
+  const maintMsg = els.obSysMaintMsg.value.trim() || DEFAULT_OWNBAZAAR_CONFIG.maintenanceMessage;
+  const latestCode = Math.round(Number(els.obSysLatestCode.value));
+  const latestName = els.obSysLatestName.value.trim();
+  const minCode = Math.round(Number(els.obSysMinCode.value));
+  const updateUrl = normalizeDirectDownloadUrl(els.obSysUpdateUrl.value.trim());
+  const updateNotes = els.obSysUpdateNotes.value.trim();
+
+  if (!Number.isInteger(latestCode) || latestCode < 1 || latestCode > 100000) {
+    return showToast("Latest version code must be a positive integer.", "error");
+  }
+  if (!Number.isInteger(minCode) || minCode < 1 || minCode > 100000) {
+    return showToast("Minimum supported version code must be a positive integer.", "error");
+  }
+  if (minCode > latestCode) {
+    return showToast("Minimum supported version code cannot exceed Latest version code.", "error");
+  }
+  if (!latestName) {
+    return showToast("Latest version name is required.", "error");
+  }
+  if (updateUrl && !/^https?:\/\//i.test(updateUrl)) {
+    return showToast("Download URL must start with https://", "error");
+  }
+
+  const doSave = async () => {
+    els.obSaveSystemBtn.disabled = true;
+    els.obSaveSystemBtn.textContent = "Syncing...";
+    try {
+      const payload = buildFullObConfigPayload({
+        maintenanceMode: maintMode,
+        maintenanceMessage: maintMsg,
+        latestAppVersionCode: latestCode,
+        latestAppVersionName: latestName,
+        minSupportedVersionCode: minCode,
+        updateUrl,
+        updateNotes,
+      });
+      await setDoc(doc(obDb, OWNBAZAAR_COLLECTIONS.config, OWNBAZAAR_CONFIG_DOC_ID), payload, {
+        merge: true,
+      });
+      showToast(
+        maintMode
+          ? "OwnBazaar Maintenance Mode ENABLED & synced live!"
+          : "OwnBazaar System & Update controls synced live!"
+      );
+    } catch (err) {
+      showToast(`Failed to save OwnBazaar system config: ${formatFirestoreError(err)}`, "error");
+    } finally {
+      els.obSaveSystemBtn.disabled = false;
+      els.obSaveSystemBtn.textContent = "Save OwnBazaar System Controls";
+    }
+  };
+
+  if (maintMode && !state.obConfig.maintenanceMode) {
+    askConfirm({
+      title: "Enable OwnBazaar Maintenance Mode?",
+      message:
+        "This will immediately show the Maintenance Lock Screen to online OwnBazaar sellers until you turn it off.",
+      okLabel: "Enable Maintenance Mode",
+      okClass: "btn-danger",
+      onConfirm: doSave,
+    });
+  } else {
+    await doSave();
+  }
+});
+
+populateObConfigForms();
 renderHub();

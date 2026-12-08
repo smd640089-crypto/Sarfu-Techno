@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Sarfu Tech — Official App &amp; Game Downloads • My Merchant Admin</title>
-  <meta name="description" content="Download official latest Android APK updates for My Merchant and Sarfu Tech apps &amp; games, and access the Sarfu Tech Admin owner console." />
+  <title>Sarfu Tech — Official App &amp; Game Downloads • My Merchant &amp; OwnBazaar Admin</title>
+  <meta name="description" content="Download official latest Android APK updates for My Merchant, OwnBazaar, and Sarfu Tech apps &amp; games, and access the Sarfu Tech Admin owner console." />
   <meta name="theme-color" content="#6428D9" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
   <link rel="icon" type="image/png" href="./my-merchant-logo.png" />
-  <link rel="stylesheet" href="./styles.css?v=20261206-2" />
+  <link rel="stylesheet" href="./styles.css?v=20261208-1" />
   <script>
     (function () {
       try {
@@ -179,7 +179,7 @@
       <div class="sidebar-header">
         <div class="sarfu-sidebar-brand">
           <img src="./sarfu-tech-logo.png" alt="Sarfu Tech Logo" />
-          <div class="sarfu-sidebar-sub">My Merchant Admin</div>
+          <div class="sarfu-sidebar-sub">My Merchant &amp; OwnBazaar</div>
         </div>
       </div>
 
@@ -287,6 +287,84 @@
           <span id="nav-maint-dot" class="status-dot-danger hidden" title="Maintenance Mode ON"></span>
         </button>
 
+        <div class="nav-section-label">OWNBAZAAR ONLINE STORE</div>
+
+        <button type="button" class="nav-item" data-tab="ob-overview">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="2" y1="12" x2="22" y2="12"></line>
+              <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+            </svg>
+          </span>
+          <span class="nav-label">OwnBazaar Overview</span>
+        </button>
+
+        <button type="button" class="nav-item" data-tab="ob-approvals">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+              <path d="m9 12 2 2 4-4"></path>
+            </svg>
+          </span>
+          <span class="nav-label">UTR Approvals</span>
+          <span id="ob-nav-pending-badge" class="nav-badge hidden">0</span>
+        </button>
+
+        <button type="button" class="nav-item" data-tab="ob-billing">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+              <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+              <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+              <path d="M14 14h3v3h-3zM20 14v3h-3M14 20h3M20 20h.01"></path>
+            </svg>
+          </span>
+          <span class="nav-label">Billing, Trial &amp; QR</span>
+        </button>
+
+        <button type="button" class="nav-item" data-tab="ob-stores">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
+              <line x1="3" y1="6" x2="21" y2="6"></line>
+              <path d="M16 10a4 4 0 0 1-8 0"></path>
+            </svg>
+          </span>
+          <span class="nav-label">Online Stores</span>
+          <span id="ob-nav-stores-count" class="nav-count">0</span>
+        </button>
+
+        <button type="button" class="nav-item" data-tab="ob-orders">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
+              <rect x="9" y="3" width="6" height="4" rx="1"></rect>
+              <path d="M9 14h6M9 10h6"></path>
+            </svg>
+          </span>
+          <span class="nav-label">Live Orders</span>
+          <span id="ob-nav-orders-count" class="nav-count">0</span>
+        </button>
+
+        <button type="button" class="nav-item" data-tab="ob-system">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="4" y1="21" x2="4" y2="14"></line>
+              <line x1="4" y1="10" x2="4" y2="3"></line>
+              <line x1="12" y1="21" x2="12" y2="12"></line>
+              <line x1="12" y1="8" x2="12" y2="3"></line>
+              <line x1="20" y1="21" x2="20" y2="16"></line>
+              <line x1="20" y1="12" x2="20" y2="3"></line>
+              <line x1="1" y1="14" x2="7" y2="14"></line>
+              <line x1="9" y1="8" x2="15" y2="8"></line>
+              <line x1="17" y1="16" x2="23" y2="16"></line>
+            </svg>
+          </span>
+          <span class="nav-label">System &amp; Updates</span>
+          <span id="ob-nav-maint-dot" class="status-dot-danger hidden" title="OwnBazaar Maintenance Mode ON"></span>
+        </button>
+
       </nav>
 
       <div class="sidebar-footer">
@@ -363,6 +441,18 @@
         </div>
       </div>
 
+      <!-- OwnBazaar Sub-Navigation Bar (visible when inside OwnBazaar project tabs) -->
+      <div id="ownbazaar-subnav" class="project-subnav hidden">
+        <div class="project-subnav-inner">
+          <button type="button" class="subnav-pill active" data-tab="ob-overview">Overview</button>
+          <button type="button" class="subnav-pill" data-tab="ob-approvals">UTR Approvals <span id="ob-subnav-pending-badge" class="subnav-badge hidden">0</span></button>
+          <button type="button" class="subnav-pill" data-tab="ob-billing">Billing &amp; Trial</button>
+          <button type="button" class="subnav-pill" data-tab="ob-stores">Online Stores</button>
+          <button type="button" class="subnav-pill" data-tab="ob-orders">Live Orders</button>
+          <button type="button" class="subnav-pill" data-tab="ob-system">System &amp; Updates</button>
+        </div>
+      </div>
+
       <main class="content-area">
         <!-- =============================================================== -->
         <!-- TAB 0: MY SHOP HUB (Earnings ON TOP -> Control Decks)           -->
@@ -372,9 +462,9 @@
           <section class="revenue-hero hub-earnings-hero anim-rise">
             <div class="revenue-hero-top">
               <div>
-                <div class="hero-eyebrow">SARFU TECH &bull; MY MERCHANT APPROVED SUBSCRIPTION EARNINGS</div>
+                <div class="hero-eyebrow">SARFU TECH &bull; UNIFIED APPROVED SUBSCRIPTION EARNINGS</div>
                 <div class="hero-value" id="hub-total-earnings">&#8377;0</div>
-                <div class="hero-sub" id="hub-earnings-sub">0 approved renewals across My Merchant</div>
+                <div class="hero-sub" id="hub-earnings-sub">0 approved renewals across My Merchant &amp; OwnBazaar</div>
               </div>
               <button type="button" id="hub-telegram-chip" class="hero-status-chip" title="Open Live Alerts 24/7 settings">
                 <span id="hub-tg-dot" class="status-dot-amber"></span>
@@ -459,8 +549,36 @@
               </div>
             </button>
 
-            <!-- SLOT 2: App & Game Releases Publisher (Active Global Storefront) -->
-            <button type="button" class="project-slot-card slot-releases anim-rise" style="--delay: 80ms" data-goto-tab="releases">
+            <!-- SLOT 2: OWNBAZAAR (Online Store URL Builder — Separate Firestore DB) -->
+            <button type="button" class="project-slot-card slot-ownbazaar anim-rise" style="--delay: 70ms" data-goto-tab="ob-overview">
+              <div class="slot-card-top">
+                <div class="slot-icon slot-icon-ownbazaar" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
+                    <line x1="3" y1="6" x2="21" y2="6"></line>
+                    <path d="M16 10a4 4 0 0 1-8 0"></path>
+                  </svg>
+                </div>
+                <span class="pill pill-success pill-compact">LIVE ACTIVE</span>
+              </div>
+              <div class="slot-card-body">
+                <h4>OwnBazaar</h4>
+                <p>Instant Online Store URL Builder — manage seller stores, customer orders, ₹99/₹499/₹999 UTR approvals, UPI QR &amp; trial days.</p>
+              </div>
+              <div class="slot-mini-stats">
+                <span><strong id="slot-ob-stores">0</strong> Stores</span>
+                <span><strong id="slot-ob-orders">0</strong> Orders</span>
+                <span><strong id="slot-ob-pending">0</strong> Pending</span>
+                <span><strong id="slot-ob-trial">7d</strong> Trial</span>
+              </div>
+              <div class="slot-card-footer">
+                <span>Open OwnBazaar Control</span>
+                <span aria-hidden="true">&rarr;</span>
+              </div>
+            </button>
+
+            <!-- SLOT 3: App & Game Releases Publisher (Active Global Storefront) -->
+            <button type="button" class="project-slot-card slot-releases anim-rise" style="--delay: 100ms" data-goto-tab="releases">
               <div class="slot-card-top">
                 <div class="slot-icon slot-icon-releases" aria-hidden="true">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -914,6 +1032,7 @@
                   <label for="rel-project-slot">Project *</label>
                   <select id="rel-project-slot" class="input">
                     <option value="VASTRAOS">My Merchant</option>
+                    <option value="OWNBAZAAR">OwnBazaar</option>
                     <option value="APPS">Other Android App</option>
                     <option value="GAMES">Android Game</option>
                   </select>
@@ -1030,6 +1149,444 @@
           </div>
         </section>
 
+        <!-- =============================================================== -->
+        <!-- TAB 7: OWNBAZAAR OVERVIEW                                       -->
+        <!-- =============================================================== -->
+        <section id="tab-ob-overview" class="tab-panel">
+          <div id="ob-sync-banner" class="alert-box alert-warning hidden" role="status"></div>
+
+          <section class="revenue-hero ob-hero-gradient anim-rise">
+            <div class="revenue-hero-top">
+              <div>
+                <div class="hero-eyebrow">OWNBAZAAR APPROVED SUBSCRIPTION REVENUE</div>
+                <div class="hero-value" id="ob-kpi-revenue">&#8377;0</div>
+                <div class="hero-sub" id="ob-kpi-revenue-sub">0 approved renewals &middot; DB ai-studio-android-c31edf4a</div>
+              </div>
+              <button type="button" id="ob-hero-telegram-chip" class="hero-status-chip" title="Open Live Alerts 24/7 settings">
+                <span id="ob-hero-tg-dot" class="status-dot-amber"></span>
+                <span id="ob-hero-tg-label">Setup Alerts</span>
+              </button>
+            </div>
+            <div class="hero-quick-actions">
+              <button type="button" class="hero-action-btn" data-goto-tab="ob-approvals">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                  <path d="m9 12 2 2 4-4"></path>
+                </svg>
+                <span>Review UTRs</span>
+              </button>
+              <button type="button" class="hero-action-btn" data-goto-tab="ob-billing">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+                  <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+                  <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+                  <path d="M14 14h3v3h-3zM20 14v3h-3"></path>
+                </svg>
+                <span>Billing &amp; QR</span>
+              </button>
+              <button type="button" class="hero-action-btn" data-goto-tab="ob-stores">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
+                  <line x1="3" y1="6" x2="21" y2="6"></line>
+                  <path d="M16 10a4 4 0 0 1-8 0"></path>
+                </svg>
+                <span>Online Stores</span>
+              </button>
+            </div>
+          </section>
+
+          <div class="kpi-bento-grid">
+            <button type="button" class="kpi-card kpi-amber kpi-interactive anim-rise" style="--delay: 40ms" data-ob-kpi-jump="ob-approvals:PENDING">
+              <div class="kpi-card-head">
+                <span class="kpi-icon-badge kpi-icon-amber" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <polyline points="12 6 12 12 16 14"></polyline>
+                  </svg>
+                </span>
+                <span class="kpi-arrow" aria-hidden="true">&rsaquo;</span>
+              </div>
+              <div class="kpi-value" id="ob-kpi-pending">0</div>
+              <div class="kpi-label">Pending UTRs</div>
+              <div class="kpi-sub">Awaiting verification</div>
+            </button>
+
+            <button type="button" class="kpi-card kpi-emerald kpi-interactive anim-rise" style="--delay: 80ms" data-ob-kpi-jump="ob-stores:ACTIVE">
+              <div class="kpi-card-head">
+                <span class="kpi-icon-badge kpi-icon-emerald" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                    <polyline points="22 4 12 14.01 9 11.01"></polyline>
+                  </svg>
+                </span>
+                <span class="kpi-arrow" aria-hidden="true">&rsaquo;</span>
+              </div>
+              <div class="kpi-value" id="ob-kpi-active-paid">0</div>
+              <div class="kpi-label">Active Paid Stores</div>
+              <div class="kpi-sub">₹99 / ₹499 / ₹999 plans</div>
+            </button>
+
+            <button type="button" class="kpi-card kpi-violet kpi-interactive anim-rise" style="--delay: 120ms" data-ob-kpi-jump="ob-stores:TRIAL">
+              <div class="kpi-card-head">
+                <span class="kpi-icon-badge kpi-icon-violet" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"></path>
+                  </svg>
+                </span>
+                <span class="kpi-arrow" aria-hidden="true">&rsaquo;</span>
+              </div>
+              <div class="kpi-value" id="ob-kpi-active-trial">0</div>
+              <div class="kpi-label">Active Trial Stores</div>
+              <div class="kpi-sub" id="ob-kpi-trial-sub">7-day default trial</div>
+            </button>
+
+            <button type="button" class="kpi-card kpi-rose kpi-interactive anim-rise" style="--delay: 160ms" data-ob-kpi-jump="ob-orders:ALL">
+              <div class="kpi-card-head">
+                <span class="kpi-icon-badge kpi-icon-rose" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
+                    <rect x="9" y="3" width="6" height="4" rx="1"></rect>
+                  </svg>
+                </span>
+                <span class="kpi-arrow" aria-hidden="true">&rsaquo;</span>
+              </div>
+              <div class="kpi-value" id="ob-kpi-orders">0</div>
+              <div class="kpi-label">Total Online Orders</div>
+              <div class="kpi-sub" id="ob-kpi-orders-sub">Across all seller stores</div>
+            </button>
+          </div>
+
+          <div class="overview-grid">
+            <section class="panel anim-rise" style="--delay: 190ms">
+              <div class="panel-header">
+                <div>
+                  <h3>Pending OwnBazaar UTR Approvals</h3>
+                  <p class="panel-desc">Latest seller subscription requests waiting for your verification</p>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm" data-goto-tab="ob-approvals">View All &rarr;</button>
+              </div>
+              <div id="ob-overview-pending-list" class="stack-list"></div>
+            </section>
+
+            <section class="panel anim-rise" style="--delay: 220ms">
+              <div class="panel-header">
+                <div>
+                  <h3>Live OwnBazaar Configuration Snapshot</h3>
+                  <p class="panel-desc">Synced directly to <code>ownbazaar_config/global_billing</code></p>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm" data-goto-tab="ob-billing">Edit &rarr;</button>
+              </div>
+              <div id="ob-overview-config-summary" class="config-summary-list"></div>
+            </section>
+          </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- TAB 8: OWNBAZAAR UTR APPROVALS                                  -->
+        <!-- =============================================================== -->
+        <section id="tab-ob-approvals" class="tab-panel">
+          <div class="toolbar">
+            <div class="filter-pills" id="ob-utr-filter-pills">
+              <button type="button" class="filter-pill active" data-ob-filter="PENDING">Pending <span id="ob-count-req-pending">0</span></button>
+              <button type="button" class="filter-pill" data-ob-filter="APPROVED">Approved <span id="ob-count-req-approved">0</span></button>
+              <button type="button" class="filter-pill" data-ob-filter="REJECTED">Rejected <span id="ob-count-req-rejected">0</span></button>
+              <button type="button" class="filter-pill" data-ob-filter="ALL">All <span id="ob-count-req-all">0</span></button>
+            </div>
+            <div class="search-wrap">
+              <input type="search" id="ob-utr-search-input" class="input" placeholder="Search UTR, store name, slug, owner, or mobile..." />
+            </div>
+          </div>
+
+          <div id="ob-utr-requests-list" class="request-grid"></div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- TAB 9: OWNBAZAAR BILLING, TRIAL DAYS & UPI QR                   -->
+        <!-- =============================================================== -->
+        <section id="tab-ob-billing" class="tab-panel">
+          <div class="billing-grid">
+            <form id="ob-billing-form" class="panel">
+              <div class="panel-header">
+                <div>
+                  <h3>OwnBazaar Billing, 3 Plans, Free Trial &amp; Storefront URLs</h3>
+                  <p class="panel-desc">Changes publish live to <code>ownbazaar_config/global_billing</code>. Changing UPI ID auto-updates scannable UPI QR inside the OwnBazaar app.</p>
+                </div>
+              </div>
+
+              <div class="form-grid">
+                <div class="field">
+                  <label for="ob-cfg-upi-id">Owner UPI ID *</label>
+                  <input type="text" id="ob-cfg-upi-id" class="input mono" required minlength="3" maxlength="100" placeholder="e.g. sarfu.tech@okicici" />
+                </div>
+                <div class="field">
+                  <label for="ob-cfg-upi-name">Beneficiary / Payee Name *</label>
+                  <input type="text" id="ob-cfg-upi-name" class="input" required minlength="1" maxlength="100" placeholder="e.g. OwnBazaar • Sarfu Tech" />
+                </div>
+                <div class="field">
+                  <label for="ob-cfg-plan-price">Monthly Plan Price (30 Days, &#8377; INR) *</label>
+                  <input type="number" id="ob-cfg-plan-price" class="input mono" required min="1" max="500000" step="1" value="99" />
+                </div>
+                <div class="field">
+                  <label for="ob-cfg-halfyearly-price">Half Yearly Price (180 Days, &#8377; INR) *</label>
+                  <input type="number" id="ob-cfg-halfyearly-price" class="input mono" required min="1" max="500000" step="1" value="499" />
+                </div>
+                <div class="field">
+                  <label for="ob-cfg-yearly-price">Yearly Plan Price (365 Days, &#8377; INR) *</label>
+                  <input type="number" id="ob-cfg-yearly-price" class="input mono" required min="1" max="500000" step="1" value="999" />
+                </div>
+                <div class="field">
+                  <label for="ob-cfg-storefront-url">Public Storefront Base URL (HTTPS)</label>
+                  <input type="url" id="ob-cfg-storefront-url" class="input mono" maxlength="500" placeholder="https://your-site.github.io/ownbazaar-store/" />
+                  <small class="field-help">Used to build live customer links like <code>?store=&lt;slug&gt;</code>.</small>
+                </div>
+                <div class="field" style="grid-column:1/-1">
+                  <label for="ob-cfg-seller-web-url">Seller Web Dashboard Base URL (Optional HTTPS)</label>
+                  <input type="url" id="ob-cfg-seller-web-url" class="input mono" maxlength="500" placeholder="https://your-site.github.io/ownbazaar-seller/" />
+                </div>
+              </div>
+
+              <div class="trial-control-box">
+                <div class="trial-control-head">
+                  <div>
+                    <label for="ob-cfg-trial-days">Default New Online Store Free Trial (Days) *</label>
+                    <div class="field-help">Applies automatically to new OwnBazaar seller accounts (0 = no trial, up to 90 days).</div>
+                  </div>
+                </div>
+                <div class="trial-control-row">
+                  <input type="number" id="ob-cfg-trial-days" class="input mono" required min="0" max="90" step="1" value="7" style="max-width:130px" />
+                  <div class="quick-day-chips">
+                    <button type="button" class="btn btn-secondary btn-sm ob-cfg-trial-chip" data-ob-trial-days="0">0d (Off)</button>
+                    <button type="button" class="btn btn-secondary btn-sm ob-cfg-trial-chip" data-ob-trial-days="3">3 Days</button>
+                    <button type="button" class="btn btn-secondary btn-sm ob-cfg-trial-chip" data-ob-trial-days="7">7 Days</button>
+                    <button type="button" class="btn btn-secondary btn-sm ob-cfg-trial-chip" data-ob-trial-days="14">14 Days</button>
+                    <button type="button" class="btn btn-secondary btn-sm ob-cfg-trial-chip" data-ob-trial-days="30">30 Days</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="ob-cfg-instructions">Payment Instructions (Shown in OwnBazaar App) *</label>
+                <textarea id="ob-cfg-instructions" class="input textarea" rows="3" required minlength="1" maxlength="600" placeholder="Enter payment &amp; UTR verification instructions..."></textarea>
+              </div>
+
+              <div class="field">
+                <label>Optional Static UPI QR Image (Auto-Compressed Base64)</label>
+                <div id="ob-qr-dropzone" class="dropzone">
+                  <input type="file" id="ob-qr-file-input" accept="image/*" class="sr-only" />
+                  <div id="ob-qr-upload-preview-wrap" class="qr-upload-preview hidden">
+                    <img id="ob-qr-upload-preview-img" alt="Uploaded OwnBazaar UPI QR" />
+                  </div>
+                  <div class="dropzone-body">
+                    <div class="dropzone-title">Drop UPI QR image here or browse</div>
+                    <div class="dropzone-sub" id="ob-qr-size-hint">Optional — OwnBazaar also auto-generates dynamic amount QR from your UPI ID above.</div>
+                    <div class="dropzone-actions">
+                      <button type="button" id="ob-qr-pick-btn" class="btn btn-secondary btn-sm">Choose QR Image</button>
+                      <button type="button" id="ob-qr-clear-btn" class="btn btn-ghost-danger btn-sm hidden">Remove QR</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="panel-footer">
+                <span class="muted-note" id="ob-billing-last-updated">Not saved yet</span>
+                <button type="submit" id="ob-save-billing-btn" class="btn btn-primary">Publish OwnBazaar Billing Live</button>
+              </div>
+            </form>
+
+            <aside class="panel preview-panel">
+              <div class="panel-header">
+                <div>
+                  <h3>Live OwnBazaar Screen Preview</h3>
+                  <p class="panel-desc">How store owners see your 3-plan OwnBazaar subscription card</p>
+                </div>
+              </div>
+              <div class="phone-frame">
+                <div class="phone-notch"></div>
+                <div class="phone-screen">
+                  <div class="phone-pill">OWNBAZAAR STORE PLAN</div>
+                  <div class="phone-price" id="ob-preview-price-title">&#8377;99 / 30d &bull; &#8377;499 / 180d &bull; &#8377;999 / 365d</div>
+                  <div class="phone-trial-badge" id="ob-preview-trial-label">New stores get 7-day free trial</div>
+                  <div class="phone-payee" id="ob-preview-payee-name">OwnBazaar &bull; Sarfu Tech</div>
+                  <div class="phone-upi mono" id="ob-preview-upi-id">UPI ID: sarfu.tech@upi</div>
+                  <div class="phone-qr-box">
+                    <img id="ob-preview-qr-img" class="hidden" alt="OwnBazaar Preview QR" />
+                    <div id="ob-preview-qr-empty" class="phone-qr-empty">
+                      <span>Auto Dynamic UPI QR</span>
+                      <small>App generates exact-amount QR from UPI ID</small>
+                    </div>
+                  </div>
+                  <p class="phone-instructions" id="ob-preview-instructions"></p>
+                  <div class="phone-fake-btn">Submit UTR for Instant Store Activation</div>
+                </div>
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- TAB 10: OWNBAZAAR ALL ONLINE STORES                             -->
+        <!-- =============================================================== -->
+        <section id="tab-ob-stores" class="tab-panel">
+          <div class="toolbar">
+            <div class="filter-pills" id="ob-store-filter-pills">
+              <button type="button" class="filter-pill active" data-ob-store-filter="ALL">All <span id="ob-count-store-all">0</span></button>
+              <button type="button" class="filter-pill" data-ob-store-filter="ACTIVE">Active Paid <span id="ob-count-store-active">0</span></button>
+              <button type="button" class="filter-pill" data-ob-store-filter="TRIAL">Trial <span id="ob-count-store-trial">0</span></button>
+              <button type="button" class="filter-pill" data-ob-store-filter="PAYMENT_PENDING">Pending <span id="ob-count-store-pending">0</span></button>
+              <button type="button" class="filter-pill" data-ob-store-filter="EXPIRED">Expired <span id="ob-count-store-expired">0</span></button>
+              <button type="button" class="filter-pill" data-ob-store-filter="SUSPENDED">Suspended <span id="ob-count-store-suspended">0</span></button>
+            </div>
+            <div class="search-wrap">
+              <input type="search" id="ob-store-search-input" class="input" placeholder="Search store name, URL slug, owner, or mobile..." />
+            </div>
+          </div>
+
+          <div class="panel table-panel">
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Online Store &amp; Slug</th>
+                    <th>Owner &amp; Contact</th>
+                    <th>Status</th>
+                    <th>Plan / Trial Expiry</th>
+                    <th>Products / Orders</th>
+                    <th class="text-right">Controls</th>
+                  </tr>
+                </thead>
+                <tbody id="ob-stores-table-body"></tbody>
+              </table>
+            </div>
+            <div id="ob-stores-empty-state" class="empty-state hidden">No OwnBazaar online stores match the current filter.</div>
+          </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- TAB 11: OWNBAZAAR LIVE ORDERS                                   -->
+        <!-- =============================================================== -->
+        <section id="tab-ob-orders" class="tab-panel">
+          <div class="toolbar">
+            <div class="filter-pills" id="ob-order-filter-pills">
+              <button type="button" class="filter-pill active" data-ob-order-filter="ALL">All <span id="ob-count-order-all">0</span></button>
+              <button type="button" class="filter-pill" data-ob-order-filter="PENDING">Pending <span id="ob-count-order-pending">0</span></button>
+              <button type="button" class="filter-pill" data-ob-order-filter="CONFIRMED">Confirmed <span id="ob-count-order-confirmed">0</span></button>
+              <button type="button" class="filter-pill" data-ob-order-filter="DELIVERED">Delivered <span id="ob-count-order-delivered">0</span></button>
+              <button type="button" class="filter-pill" data-ob-order-filter="CANCELLED">Cancelled <span id="ob-count-order-cancelled">0</span></button>
+            </div>
+            <div class="search-wrap">
+              <input type="search" id="ob-order-search-input" class="input" placeholder="Search order ID, store, customer name, or phone..." />
+            </div>
+          </div>
+
+          <div class="panel table-panel">
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Order &amp; Time</th>
+                    <th>Store</th>
+                    <th>Customer</th>
+                    <th>Amount &amp; Payment</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="ob-orders-table-body"></tbody>
+              </table>
+            </div>
+            <div id="ob-orders-empty-state" class="empty-state hidden">No OwnBazaar customer orders yet.</div>
+          </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- TAB 12: OWNBAZAAR SYSTEM, MAINTENANCE & UPDATES                 -->
+        <!-- =============================================================== -->
+        <section id="tab-ob-system" class="tab-panel">
+          <button type="button" id="ob-open-telegram-drawer-btn" class="integration-trigger-card" data-open-telegram="true">
+            <div class="integration-trigger-left">
+              <div class="telegram-icon-badge" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                  <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                </svg>
+              </div>
+              <div class="integration-trigger-text">
+                <div class="integration-trigger-title-row">
+                  <span class="integration-trigger-title">Live Alerts 24/7 (Synced to My Merchant &amp; OwnBazaar)</span>
+                  <span id="ob-tg-trigger-status-pill" class="pill pill-warning pill-compact">Not Configured</span>
+                </div>
+                <div class="integration-trigger-sub">Saving your webhook automatically syncs to both My Merchant &amp; OwnBazaar databases</div>
+              </div>
+            </div>
+            <span class="integration-chevron" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="9 18 15 12 9 6"></polyline>
+              </svg>
+            </span>
+          </button>
+
+          <form id="ob-system-form" class="system-grid">
+            <section class="panel">
+              <div class="panel-header">
+                <div>
+                  <h3>OwnBazaar Maintenance Mode</h3>
+                  <p class="panel-desc">Instantly pause OwnBazaar seller apps &amp; web storefronts during maintenance.</p>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="ob-sys-maint-toggle" />
+                  <span class="slider"></span>
+                </label>
+              </div>
+
+              <div id="ob-maint-warning-banner" class="alert-box alert-danger hidden">
+                <strong>OwnBazaar Maintenance Mode is ON:</strong> All online OwnBazaar sellers will see the maintenance lock screen immediately upon saving.
+              </div>
+
+              <div class="field">
+                <label for="ob-sys-maint-msg">Maintenance Message (Shown in OwnBazaar)</label>
+                <textarea id="ob-sys-maint-msg" class="input textarea" rows="3" maxlength="400" placeholder="e.g. OwnBazaar is upgrading servers. Back in 15 minutes."></textarea>
+              </div>
+            </section>
+
+            <section class="panel">
+              <div class="panel-header">
+                <div>
+                  <h3>OwnBazaar In-App Version &amp; Force Update</h3>
+                  <p class="panel-desc">Controls in-app update prompts for OwnBazaar Android sellers.</p>
+                </div>
+              </div>
+
+              <div class="form-grid">
+                <div class="field">
+                  <label for="ob-sys-latest-code">Latest Version Code *</label>
+                  <input type="number" id="ob-sys-latest-code" class="input mono" required min="1" max="100000" step="1" value="1" />
+                </div>
+                <div class="field">
+                  <label for="ob-sys-latest-name">Latest Version Name *</label>
+                  <input type="text" id="ob-sys-latest-name" class="input mono" required maxlength="40" value="1.0" placeholder="e.g. 1.0" />
+                </div>
+                <div class="field">
+                  <label for="ob-sys-min-code">Minimum Supported Version Code *</label>
+                  <input type="number" id="ob-sys-min-code" class="input mono" required min="1" max="100000" step="1" value="1" />
+                </div>
+                <div class="field">
+                  <label for="ob-sys-update-url">APK / Store Download URL</label>
+                  <input type="url" id="ob-sys-update-url" class="input" maxlength="500" placeholder="https://..." />
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="ob-sys-update-notes">Release Notes / What's New</label>
+                <textarea id="ob-sys-update-notes" class="input textarea" rows="3" maxlength="500" placeholder="e.g. Instant store URL builder, WhatsApp order alerts &amp; faster catalog sync."></textarea>
+              </div>
+            </section>
+
+            <div class="system-save-bar">
+              <span class="muted-note">Published atomically to <code>ownbazaar_config/global_billing</code></span>
+              <button type="submit" id="ob-save-system-btn" class="btn btn-primary">Save OwnBazaar System Controls</button>
+            </div>
+          </form>
+        </section>
+
       </main>
     </div>
 
@@ -1054,8 +1611,20 @@
             <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
           </svg>
         </span>
-        <small>My Merchant</small>
+        <small>Merchant</small>
         <span id="mobile-pending-badge" class="mobile-badge hidden">0</span>
+      </button>
+
+      <button type="button" class="mobile-nav-item" data-tab="ob-overview">
+        <span class="mobile-nav-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <path d="M16 10a4 4 0 0 1-8 0"></path>
+          </svg>
+        </span>
+        <small>OwnBazaar</small>
+        <span id="ob-mobile-pending-badge" class="mobile-badge hidden">0</span>
       </button>
 
       <button type="button" class="mobile-nav-item" data-tab="releases">
@@ -1284,6 +1853,6 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=20261206-2"></script>
+  <script type="module" src="./app.js?v=20261208-1"></script>
 </body>
 </html>

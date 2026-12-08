@@ -49,3 +49,53 @@ export const DEFAULT_APP_CONFIG = {
   notifyOnNewAccount: true,
   notifyOnUtrSubmit: true,
 };
+
+// ============================================================================
+// OWNBAZAAR (ONLINE STORE BUILDER) — SEPARATE NAMED FIRESTORE DATABASE
+// Same Firebase Blaze Project (gen-lang-client-0802920972) & Same Admin Email
+// ============================================================================
+export const OWNBAZAAR_DATABASE_ID =
+  "ai-studio-android-c31edf4a-7254-44e1-aec7-4f4eb75e95e1";
+
+export const OWNBAZAAR_CONFIG_DOC_ID = "global_billing";
+
+export const OWNBAZAAR_COLLECTIONS = {
+  config: "ownbazaar_config",
+  stores: "ownbazaar_stores",
+  products: "ownbazaar_products",
+  slugs: "ownbazaar_slugs",
+  orders: "ownbazaar_orders",
+  subscriptions: "ownbazaar_subscriptions",
+  subscriptionRequests: "ownbazaar_subscriptionRequests",
+  users: "ownbazaar_users",
+};
+
+export const DEFAULT_OWNBAZAAR_CONFIG = {
+  ownerUpiId: "sarfu.tech@upi",
+  ownerUpiName: "OwnBazaar • Sarfu Tech",
+  ownerUpiQrBase64: "",
+  planPriceInr: 99,
+  planDays: 30,
+  halfYearlyPriceInr: 499,
+  halfYearlyDays: 180,
+  yearlyPriceInr: 999,
+  yearlyDays: 365,
+  trialDays: 7,
+  instructions:
+    "Select your OwnBazaar plan (Monthly ₹99 / Half Yearly ₹499 / Yearly ₹999), pay via UPI QR or UPI ID, and submit your 12-digit UTR number below for instant online store activation.",
+  storefrontBaseUrl: "",
+  sellerWebBaseUrl: "",
+  maintenanceMode: false,
+  maintenanceMessage:
+    "OwnBazaar is currently undergoing scheduled maintenance. Please check back shortly.",
+  latestAppVersionCode: 1,
+  latestAppVersionName: "1.0",
+  minSupportedVersionCode: 1,
+  updateUrl: "",
+  updateNotes: "",
+  telegramWebhookUrl: "",
+  adminPanelUrl: "",
+  notifyOnNewAccount: true,
+  notifyOnUtrSubmit: true,
+};
+

@@ -1786,13 +1786,13 @@ code, .mono {
   /* Floating Frosted-Glass Navigation Dock */
   .mobile-nav {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 4px;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 2px;
     position: fixed;
-    left: 12px;
-    right: 12px;
+    left: 10px;
+    right: 10px;
     bottom: calc(12px + env(safe-area-inset-bottom));
-    max-width: 460px;
+    max-width: 520px;
     margin: 0 auto;
     z-index: 45;
     padding: 6px;
@@ -2265,7 +2265,7 @@ code, .mono {
 
 .project-slots-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
 }
 .project-slot-card {
@@ -2323,6 +2323,10 @@ code, .mono {
   object-fit: cover;
   display: block;
 }
+.slot-icon-ownbazaar {
+  background: linear-gradient(135deg, #059669, #10B981);
+  box-shadow: 0 8px 18px rgba(5, 150, 105, 0.28);
+}
 .slot-icon-releases {
   background: linear-gradient(135deg, #0284C7, #0EA5E9);
   box-shadow: 0 8px 18px rgba(2, 132, 199, 0.25);
@@ -2334,6 +2338,22 @@ code, .mono {
 .slot-icon-games {
   background: linear-gradient(135deg, #DB2777, #9333EA);
   box-shadow: 0 8px 18px rgba(219, 39, 119, 0.25);
+}
+.ob-hero-gradient {
+  background: linear-gradient(135deg, #065F46 0%, #059669 52%, #0D9488 100%) !important;
+}
+.ob-store-url-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--primary);
+  text-decoration: none;
+  margin-top: 2px;
+}
+.ob-store-url-link:hover {
+  text-decoration: underline;
 }
 .slot-card-body h4 {
   font-size: 1.08rem;
