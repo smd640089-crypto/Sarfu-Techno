@@ -2858,6 +2858,7 @@ html, body {
 }
 
 .barcode-sheet-grid.format-thermal-50x25,
+.barcode-sheet-grid.format-thermal-50x30,
 .barcode-sheet-grid.format-thermal-50x38 {
   grid-template-columns: repeat(auto-fill, minmax(190px, 210px));
   justify-content: center;
@@ -3356,46 +3357,87 @@ html, body {
     height: 30px !important;
   }
 
-  #print-only-root .barcode-sheet-grid.format-thermal-50x25 {
+  #print-only-root .barcode-sheet-grid.format-thermal-50x25,
+  #print-only-root .barcode-sheet-grid.format-thermal-50x30,
+  #print-only-root .barcode-sheet-grid.format-thermal-50x38 {
     display: block !important;
+    width: 50mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
   }
 
   #print-only-root .barcode-sheet-grid.format-thermal-50x25 .barcode-label-card {
-    width: 48mm !important;
-    height: 23mm !important;
+    box-sizing: border-box !important;
+    width: 50mm !important;
+    height: 24.5mm !important;
+    overflow: hidden !important;
     border: none !important;
     border-radius: 0 !important;
     padding: 1mm 1.5mm !important;
-    margin: 0 auto !important;
+    margin: 0 !important;
+    gap: 1px !important;
     justify-content: center !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
     page-break-after: always !important;
     break-after: page !important;
   }
 
   #print-only-root .barcode-sheet-grid.format-thermal-50x25 .bc-svg-box {
-    height: 26px !important;
+    max-width: 100% !important;
+    height: 28px !important;
+    margin: 1px 0 !important;
   }
 
-  #print-only-root .barcode-sheet-grid.format-thermal-50x38 {
-    display: block !important;
+  #print-only-root .barcode-sheet-grid.format-thermal-50x30 .barcode-label-card {
+    box-sizing: border-box !important;
+    width: 50mm !important;
+    height: 29.5mm !important;
+    overflow: hidden !important;
+    border: none !important;
+    border-radius: 0 !important;
+    padding: 1.5mm 1.5mm !important;
+    margin: 0 !important;
+    gap: 1.5px !important;
+    justify-content: center !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    page-break-after: always !important;
+    break-after: page !important;
+  }
+
+  #print-only-root .barcode-sheet-grid.format-thermal-50x30 .bc-svg-box {
+    max-width: 100% !important;
+    height: 36px !important;
+    margin: 1.5px 0 !important;
   }
 
   #print-only-root .barcode-sheet-grid.format-thermal-50x38 .barcode-label-card {
-    width: 48mm !important;
-    height: 36mm !important;
+    box-sizing: border-box !important;
+    width: 50mm !important;
+    height: 37.5mm !important;
+    overflow: hidden !important;
     border: none !important;
     border-radius: 0 !important;
     padding: 2mm 1.5mm !important;
-    margin: 0 auto !important;
+    margin: 0 !important;
+    gap: 2px !important;
     justify-content: center !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
     page-break-after: always !important;
     break-after: page !important;
   }
 
   #print-only-root .barcode-sheet-grid.format-thermal-50x38 .bc-svg-box {
-    height: 40px !important;
+    max-width: 100% !important;
+    height: 44px !important;
+    margin: 2px 0 !important;
   }
 
+  #print-only-root .barcode-sheet-grid.format-thermal-50x25 .barcode-label-card:last-child,
+  #print-only-root .barcode-sheet-grid.format-thermal-50x30 .barcode-label-card:last-child,
+  #print-only-root .barcode-sheet-grid.format-thermal-50x38 .barcode-label-card:last-child,
   #print-only-root .barcode-label-card:last-child {
     page-break-after: auto !important;
     break-after: auto !important;

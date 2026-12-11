@@ -2375,7 +2375,14 @@ const BARCODE_FORMAT_LABELS = {
   "a4-3x8": "A4 Sheet 3×8",
   "a4-4x10": "A4 Sheet 4×10",
   "thermal-50x25": "Thermal 50×25mm",
+  "thermal-50x30": "Thermal 50×30mm",
   "thermal-50x38": "Thermal 50×38mm",
+};
+
+const THERMAL_PAGE_DIMENSIONS = {
+  "thermal-50x25": { widthMm: 50, heightMm: 25 },
+  "thermal-50x30": { widthMm: 50, heightMm: 30 },
+  "thermal-50x38": { widthMm: 50, heightMm: 38 },
 };
 
 function getBarcodePrintOptions() {
@@ -2393,7 +2400,7 @@ function buildBarcodeLabelHtml(variant, opts) {
   const metaParts = [variant.size, variant.colour].filter((x) => x && x !== "—");
   const code = String(variant.barcode || variant.sku || "000000").trim();
   const svg = generateCode128Svg(code, {
-    height: opts.format === "thermal-50x25" ? 36 : 44,
+    height: opts.format === "thermal-50x25" ? 36 : opts.format === "thermal-50x30" ? 42 : 44,
     quietZone: 10,
   });
 
@@ -2534,6 +2541,27 @@ function handlePrintBarcodes() {
 
   const printRoot = $("print-only-root");
   printRoot.innerHTML = `<div class="barcode-sheet-grid format-${escapeHtml(opts.format)}">${labels.join("")}</div>`;
+
+  let dynamicStyle = document.getElementById("dynamic-print-page-style");
+  if (!dynamicStyle) {
+    dynamicStyle = document.createElement("style");
+    dynamicStyle.id = "dynamic-print-page-style";
+    document.head.appendChild(dynamicStyle);
+  }
+
+  const thermalDim = THERMAL_PAGE_DIMENSIONS[opts.format];
+  if (thermalDim) {
+    dynamicStyle.textContent = `@media print { @page { size: ${thermalDim.widthMm}mm ${thermalDim.heightMm}mm; margin: 0; } html, body { margin: 0 !important; padding: 0 !important; } }`;
+  } else {
+    dynamicStyle.textContent = `@media print { @page { size: A4 portrait; margin: 6mm; } }`;
+  }
+
+  const cleanup = () => {
+    if (dynamicStyle) dynamicStyle.textContent = "";
+    window.removeEventListener("afterprint", cleanup);
+  };
+  window.addEventListener("afterprint", cleanup);
+
   setTimeout(() => {
     window.print();
   }, 60);

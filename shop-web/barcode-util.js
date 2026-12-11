@@ -30,8 +30,20 @@ function sanitizeBarcodeText(raw) {
   return cleaned || "000000";
 }
 
+function countConsecutiveDigits(str, startIndex) {
+  let count = 0;
+  for (let i = startIndex; i < str.length; i += 1) {
+    const ch = str.charCodeAt(i);
+    if (ch >= 48 && ch <= 57) count += 1;
+    else break;
+  }
+  return count;
+}
+
 /**
- * Generates a crisp, scannable ISO/IEC 15417 CODE 128B SVG string.
+ * Generates a crisp, scannable ISO/IEC 15417 CODE 128 (Auto B/C) SVG string.
+ * Automatically compresses numeric runs using Code 128C so 203-DPI 50mm thermal
+ * labels have wider, cleaner bars that scan reliably.
  * Always renders pure black bars on a pure white background (immune to Dark Mode).
  */
 export function generateCode128Svg(rawText, options = {}) {
@@ -39,15 +51,45 @@ export function generateCode128Svg(rawText, options = {}) {
   const barHeight = Number(options.height || 46);
   const quietZone = Number(options.quietZone || 10);
 
-  const codes = [104]; // Start Code B
-  let checksum = 104;
+  const codes = [];
+  const startDigits = countConsecutiveDigits(text, 0);
+  let mode =
+    (startDigits >= 4 || (text.length === 2 && startDigits === 2)) ? "C" : "B";
+  codes.push(mode === "C" ? 105 : 104); // Start C (105) or Start B (104)
 
-  for (let i = 0; i < text.length; i += 1) {
-    const val = text.charCodeAt(i) - 32;
-    if (val >= 0 && val <= 94) {
-      codes.push(val);
-      checksum += val * (i + 1);
+  let i = 0;
+  while (i < text.length) {
+    if (mode === "C") {
+      if (countConsecutiveDigits(text, i) >= 2) {
+        codes.push(Number(text.slice(i, i + 2)));
+        i += 2;
+      } else {
+        codes.push(100); // Latch to Code B
+        mode = "B";
+      }
+    } else {
+      const digits = countConsecutiveDigits(text, i);
+      const runsToEnd = i + digits === text.length;
+      const shouldSwitchToC =
+        (runsToEnd && digits >= 4 && digits % 2 === 0) ||
+        (!runsToEnd && digits >= 6 && digits % 2 === 0);
+
+      if (shouldSwitchToC) {
+        codes.push(99); // Latch to Code C
+        mode = "C";
+      } else {
+        const val = text.charCodeAt(i) - 32;
+        if (val >= 0 && val <= 94) {
+          codes.push(val);
+        }
+        i += 1;
+      }
     }
+  }
+
+  let checksum = codes[0];
+  for (let idx = 1; idx < codes.length; idx += 1) {
+    checksum += codes[idx] * idx;
   }
   codes.push(checksum % 103);
   codes.push(106); // Stop
@@ -68,7 +110,7 @@ export function generateCode128Svg(rawText, options = {}) {
   }
 
   const totalWidth = cursor + quietZone;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalWidth} ${barHeight}" preserveAspectRatio="none" class="barcode-svg" role="img" aria-label="Barcode ${text.replace(/"/g, "")}">
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalWidth} ${barHeight}" preserveAspectRatio="none" shape-rendering="crispEdges" class="barcode-svg" role="img" aria-label="Barcode ${text.replace(/"/g, "")}">
     <rect x="0" y="0" width="${totalWidth}" height="${barHeight}" fill="#ffffff"/>
     ${rects.join("")}
   </svg>`;
