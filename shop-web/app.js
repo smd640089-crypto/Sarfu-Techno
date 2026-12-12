@@ -52,7 +52,7 @@ import {
   compressImageFileToBase64,
   startCameraBarcodeScanner,
   stopCameraBarcodeScanner,
-} from "./barcode-util.js";
+} from "./barcode-util.js?v=20261211-1";
 
 const app = initializeApp(FIREBASE_CONFIG, "my-merchant-owner-dashboard");
 const auth = getAuth(app);
