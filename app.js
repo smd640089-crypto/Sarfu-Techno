@@ -88,6 +88,8 @@ const state = {
   obPendingQrBase64: "",
   obSyncError: "",
   obRequests: [],
+  obCancelCollectionReqs: [],
+  obCancelAltCollectionReqs: [],
   obStores: [],
   obProducts: [],
   obOrders: [],
@@ -99,6 +101,7 @@ const state = {
   obStoreSearch: "",
   obOrderFilter: "ALL",
   obOrderSearch: "",
+  obAlertsSeeded: { stores: false, requests: false, cancels: false },
 };
 
 // DOM References
@@ -172,6 +175,8 @@ const els = {
   slotObStores: $("slot-ob-stores"),
   slotObOrders: $("slot-ob-orders"),
   slotObPending: $("slot-ob-pending"),
+  slotObCancelWrap: $("slot-ob-cancel-wrap"),
+  slotObCancels: $("slot-ob-cancels"),
   slotObTrial: $("slot-ob-trial"),
   slotReleasesLive: $("slot-releases-live"),
 
@@ -282,15 +287,22 @@ const els = {
   tgWebhookUrl: $("tg-webhook-url"),
   tgAdminUrl: $("tg-admin-url"),
   tgUseCurrentUrlBtn: $("tg-use-current-url-btn"),
+  tgAdminEmail: $("tg-admin-email"),
   tgNotifyNewAccount: $("tg-notify-new-account"),
   tgNotifyUtrSubmit: $("tg-notify-utr-submit"),
+  tgNotifyCancelRequest: $("tg-notify-cancel-request"),
+  tgGmailScriptCode: $("tg-gmail-script-code"),
+  tgCopyScriptBtn: $("tg-copy-script-btn"),
   tgTestBtn: $("tg-test-btn"),
   saveTelegramBtn: $("save-telegram-btn"),
 
   // Modals
   receiptModal: $("receipt-modal"),
   receiptModalImg: $("receipt-modal-img"),
+  receiptModalError: $("receipt-modal-error"),
   receiptModalMeta: $("receipt-modal-meta"),
+  receiptModalOpenBtn: $("receipt-modal-open-btn"),
+  receiptModalDownloadBtn: $("receipt-modal-download-btn"),
   extendModal: $("extend-modal"),
   extendShopForm: $("extend-shop-form"),
   extendShopDesc: $("extend-shop-desc"),
@@ -310,6 +322,10 @@ const els = {
 
   // OwnBazaar Overview
   obSyncBanner: $("ob-sync-banner"),
+  obCancelAlertBanner: $("ob-cancel-alert-banner"),
+  obCancelBannerTitle: $("ob-cancel-banner-title"),
+  obCancelBannerSub: $("ob-cancel-banner-sub"),
+  obCancelBannerBtn: $("ob-cancel-banner-btn"),
   obKpiRevenue: $("ob-kpi-revenue"),
   obKpiRevenueSub: $("ob-kpi-revenue-sub"),
   obHeroTelegramChip: $("ob-hero-telegram-chip"),
@@ -329,6 +345,7 @@ const els = {
   obUtrSearchInput: $("ob-utr-search-input"),
   obUtrRequestsList: $("ob-utr-requests-list"),
   obCountReqPending: $("ob-count-req-pending"),
+  obCountReqCancel: $("ob-count-req-cancel"),
   obCountReqApproved: $("ob-count-req-approved"),
   obCountReqRejected: $("ob-count-req-rejected"),
   obCountReqAll: $("ob-count-req-all"),
@@ -432,9 +449,105 @@ function toBase64ImageSrc(raw) {
   if (!raw || typeof raw !== "string") return "";
   const trimmed = raw.trim();
   if (!trimmed) return "";
-  if (trimmed.startsWith("data:image/")) return trimmed;
-  const mime = trimmed.startsWith("iVBOR") ? "image/png" : "image/jpeg";
-  return `data:${mime};base64,${trimmed}`;
+  // Support direct HTTPS/HTTP URLs (e.g. Firebase Storage / Cloudinary / ImgBB)
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  // Support existing data:image/... URIs (strip stray Android Base64 line breaks)
+  if (trimmed.startsWith("data:image/")) {
+    const commaIdx = trimmed.indexOf(",");
+    if (commaIdx === -1) return trimmed;
+    const header = trimmed.slice(0, commaIdx + 1);
+    const body = trimmed.slice(commaIdx + 1).replace(/\s+/g, "");
+    return header + body;
+  }
+  // Support raw Base64 strings (strip \r\n\s from Android Base64.DEFAULT)
+  const cleanB64 = trimmed.replace(/\s+/g, "");
+  if (cleanB64.length < 32) return "";
+  let mime = "image/jpeg";
+  if (cleanB64.startsWith("iVBOR")) mime = "image/png";
+  else if (cleanB64.startsWith("UklGR")) mime = "image/webp";
+  else if (cleanB64.startsWith("R0lGOD")) mime = "image/gif";
+  return `data:${mime};base64,${cleanB64}`;
+}
+
+/**
+ * Extracts payment screenshot / proof image (Base64 OR HTTPS URL) from any request doc,
+ * supporting all common field names used across My Merchant & OwnBazaar versions.
+ */
+function extractReceiptProof(req) {
+  if (!req || typeof req !== "object") return "";
+  const knownKeys = [
+    "receiptBase64",
+    "receiptImageBase64",
+    "screenshotBase64",
+    "paymentScreenshotBase64",
+    "proofBase64",
+    "paymentProofBase64",
+    "proofImageBase64",
+    "imageBase64",
+    "photoBase64",
+    "receiptUrl",
+    "receiptImageUrl",
+    "screenshotUrl",
+    "paymentScreenshotUrl",
+    "proofUrl",
+    "paymentProofUrl",
+    "proofImageUrl",
+    "imageUrl",
+    "photoUrl",
+    "screenshot",
+    "paymentScreenshot",
+    "paymentProof",
+    "proofImage",
+    "receiptImage",
+    "receiptPhoto",
+    "receipt",
+    "proof",
+    "attachmentUrl",
+    "attachment",
+  ];
+  for (const key of knownKeys) {
+    const val = req[key];
+    if (typeof val === "string" && val.trim().length > 10) {
+      const src = toBase64ImageSrc(val);
+      if (src) return src;
+    }
+  }
+  // Fallback scan: detect any custom photo/proof/screenshot key dynamically
+  for (const [key, val] of Object.entries(req)) {
+    if (typeof val !== "string") continue;
+    if (!/(receipt|screenshot|proof|photo|image|slip|attach)/i.test(key)) continue;
+    const t = val.trim();
+    if (/^https?:\/\//i.test(t) || t.startsWith("data:image/") || t.length >= 120) {
+      const src = toBase64ImageSrc(t);
+      if (src) return src;
+    }
+  }
+  return "";
+}
+
+function openReceiptLightbox(src, metaText) {
+  if (!src) return;
+  if (els.receiptModalError) els.receiptModalError.classList.add("hidden");
+  els.receiptModalImg.classList.remove("hidden");
+  els.receiptModalImg.onerror = () => {
+    els.receiptModalImg.classList.add("hidden");
+    if (els.receiptModalError) els.receiptModalError.classList.remove("hidden");
+  };
+  els.receiptModalImg.src = src;
+  els.receiptModalMeta.textContent = metaText || "";
+  if (els.receiptModalOpenBtn) {
+    if (/^https?:\/\//i.test(src)) {
+      els.receiptModalOpenBtn.href = src;
+      els.receiptModalOpenBtn.classList.remove("hidden");
+    } else {
+      els.receiptModalOpenBtn.classList.add("hidden");
+    }
+  }
+  if (els.receiptModalDownloadBtn) {
+    els.receiptModalDownloadBtn.href = src;
+    els.receiptModalDownloadBtn.classList.remove("hidden");
+  }
+  openModal("receipt-modal");
 }
 
 function toMillis(ts) {
@@ -584,7 +697,14 @@ function statusPillHtml(status) {
   else if (status === "TRIAL_ACTIVE") cls = "pill-primary";
   else if (status === "PAYMENT_PENDING" || status === "PENDING" || status === "EXPIRING_SOON")
     cls = "pill-warning";
-  else if (status === "EXPIRED" || status === "TRIAL_EXPIRED" || status === "SUSPENDED" || status === "REJECTED")
+  else if (
+    status === "EXPIRED" ||
+    status === "TRIAL_EXPIRED" ||
+    status === "SUSPENDED" ||
+    status === "REJECTED" ||
+    status === "CANCELLED" ||
+    status === "CANCEL_REQUESTED"
+  )
     cls = "pill-danger";
   return `<span class="pill ${cls}">${escapeHtml(label)}</span>`;
 }
@@ -1248,7 +1368,7 @@ function renderHub() {
 
   const combinedRevenue = m.totalRevenue + ob.totalRevenue;
   const combinedApproved = m.approvedReqs.length + ob.approvedReqs.length;
-  const combinedPending = m.pendingReqs.length + ob.pendingReqs.length;
+  const combinedPending = m.pendingReqs.length + ob.pendingReqs.length + ob.pendingCancels.length;
   const combinedPaid = m.activePaid + ob.activePaid;
   const combinedTrial = m.activeTrial + ob.activeTrial;
 
@@ -1268,10 +1388,18 @@ function renderHub() {
   if (els.slotObStores) els.slotObStores.textContent = String(state.obStores.length);
   if (els.slotObOrders) els.slotObOrders.textContent = String(state.obOrders.length);
   if (els.slotObPending) els.slotObPending.textContent = String(ob.pendingReqs.length);
+  if (els.slotObCancels) els.slotObCancels.textContent = String(ob.pendingCancels.length);
+  if (els.slotObCancelWrap) els.slotObCancelWrap.classList.toggle("hidden", ob.pendingCancels.length === 0);
   if (els.slotObTrial) els.slotObTrial.textContent = obTrialDays === 0 ? "Off" : `${obTrialDays}d`;
 
   els.slotReleasesLive.textContent = String(m.publishedReleasesCount);
   els.navReleasesCount.textContent = String(state.publicReleases.length);
+
+  // Live browser tab alert counter when pending approvals or cancellations need attention
+  document.title =
+    combinedPending > 0
+      ? `(${combinedPending}) Sarfu Tech Admin • My Merchant & OwnBazaar`
+      : "Sarfu Tech — Official App & Game Downloads • My Merchant & OwnBazaar Admin";
 }
 
 // ============================================================================
@@ -1416,7 +1544,7 @@ function renderUtrRequests() {
   const now = Date.now();
   els.utrRequestsList.innerHTML = filtered
     .map((req) => {
-      const receiptSrc = toBase64ImageSrc(req.receiptBase64);
+      const receiptSrc = extractReceiptProof(req);
       const isPending = req.status === "PENDING";
       const sub = state.subscriptions.get(req.shopId) || null;
       const baseMs = Math.max(
@@ -1459,11 +1587,14 @@ function renderUtrRequests() {
 
         ${
           receiptSrc
-            ? `<div class="req-receipt-thumb" data-open-receipt="${escapeHtml(req.id)}">
-                 <img src="${receiptSrc}" alt="Payment receipt" />
-                 <div class="req-receipt-info">
-                   Payment Screenshot Attached
-                   <small>Tap to zoom full receipt</small>
+            ? `<div class="req-proof-card" data-open-receipt="${escapeHtml(req.id)}">
+                 <div class="req-proof-img-wrap">
+                   <img src="${receiptSrc}" alt="Payment receipt screenshot" loading="lazy" />
+                   <span class="req-proof-zoom-badge">Tap to Zoom Proof</span>
+                 </div>
+                 <div class="req-proof-footer">
+                   <span>Payment Screenshot Attached</span>
+                   <small>View Full &rarr;</small>
                  </div>
                </div>`
             : `<div class="muted-note">No receipt image attached (UTR text only)</div>`
@@ -1495,9 +1626,10 @@ function renderUtrRequests() {
     el.addEventListener("click", () => {
       const req = state.requests.find((r) => r.id === el.dataset.openReceipt);
       if (!req) return;
-      els.receiptModalImg.src = toBase64ImageSrc(req.receiptBase64);
-      els.receiptModalMeta.textContent = `${req.shopName} • UTR: ${req.utrNumber} • ${formatInr(req.amountInr)}`;
-      openModal("receipt-modal");
+      openReceiptLightbox(
+        extractReceiptProof(req),
+        `${req.shopName} • UTR: ${req.utrNumber} • ${formatInr(req.amountInr)}`
+      );
     });
   });
 
@@ -1743,8 +1875,14 @@ function populateConfigForms() {
       ? `${window.location.origin}${window.location.pathname}`
       : "";
   els.tgAdminUrl.value = cfg.adminPanelUrl || detectedAdminUrl;
+  if (els.tgAdminEmail) {
+    els.tgAdminEmail.value = cfg.adminNotificationEmail || state.obConfig.adminNotificationEmail || ALLOWED_ADMIN_EMAIL;
+  }
   els.tgNotifyNewAccount.checked = cfg.notifyOnNewAccount !== false;
   els.tgNotifyUtrSubmit.checked = cfg.notifyOnUtrSubmit !== false;
+  if (els.tgNotifyCancelRequest) {
+    els.tgNotifyCancelRequest.checked = cfg.notifyOnCancelRequest !== false;
+  }
 
   syncFormIndicators();
   updateBillingPreview();
@@ -1954,9 +2092,11 @@ function buildFullAppConfigPayload(overrides = {}) {
     updateNotes: String(overrides.updateNotes ?? cur.updateNotes ?? "").trim().slice(0, 500),
     telegramWebhookUrl: String(overrides.telegramWebhookUrl ?? cur.telegramWebhookUrl ?? "").trim().slice(0, 500),
     adminPanelUrl: String(overrides.adminPanelUrl ?? cur.adminPanelUrl ?? "").trim().slice(0, 500),
+    adminNotificationEmail: String(overrides.adminNotificationEmail ?? cur.adminNotificationEmail ?? ALLOWED_ADMIN_EMAIL).trim().slice(0, 160),
     webDashboardBaseUrl: String(overrides.webDashboardBaseUrl ?? cur.webDashboardBaseUrl ?? "").trim().slice(0, 500),
     notifyOnNewAccount: Boolean(overrides.notifyOnNewAccount ?? (cur.notifyOnNewAccount !== false)),
     notifyOnUtrSubmit: Boolean(overrides.notifyOnUtrSubmit ?? (cur.notifyOnUtrSubmit !== false)),
+    notifyOnCancelRequest: Boolean(overrides.notifyOnCancelRequest ?? (cur.notifyOnCancelRequest !== false)),
     updatedAt: serverTimestamp(),
   };
 }
@@ -2966,6 +3106,123 @@ syncReleaseVastraToggleVisibility();
 // Universal Live Alerts 24/7 Engine (Gmail Apps Script / Any HTTPS Webhook)
 // ============================================================================
 
+const OWNBAZAAR_GMAIL_APPS_SCRIPT = `function doPost(e) {
+  try {
+    var data = JSON.parse(e.postData.contents || "{}");
+    var toEmail = data.toEmail || "${ALLOWED_ADMIN_EMAIL}";
+    var ev = String(data.event || "NOTIFICATION");
+    var app = data.projectName || "OwnBazaar / My Merchant";
+    var store = data.storeName || data.shopName || "-";
+    var slug = data.storeSlug ? ("/" + data.storeSlug) : "";
+    var owner = data.ownerName || "-";
+    var mobile = data.mobileNumber || "-";
+    var userEmail = data.email || "-";
+    var amount = data.amountInr ? ("₹" + data.amountInr) : "";
+    var plan = data.planLabel || "";
+    var utr = data.utrNumber || "";
+    var reason = data.reason || "";
+    var adminUrl = data.adminPanelUrl || "";
+    var ts = data.timestampIst || new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
+
+    var subject = "[" + app + "] ";
+    if (ev === "OWNBAZAAR_NEW_STORE" || ev === "NEW_SHOP_REGISTERED") {
+      subject += "New Shop Created: " + store + (amount ? " (" + amount + ")" : "");
+    } else if (ev === "OWNBAZAAR_SUBSCRIPTION_PAYMENT" || ev === "NEW_UTR_SUBMITTED") {
+      subject += "New " + (amount || "₹99") + " Subscription Payment: " + store;
+    } else if (ev === "OWNBAZAAR_SUBSCRIPTION_ACTIVATED") {
+      subject += "Subscription Activated (" + (amount || "₹99") + "): " + store;
+    } else if (ev === "OWNBAZAAR_CANCELLATION_REQUEST") {
+      subject += "ALERT: Subscription Cancellation Request — " + store;
+    } else if (ev === "TEST_NOTIFICATION") {
+      subject += "Test Email Connected Successfully";
+    } else {
+      subject += ev + " — " + store;
+    }
+
+    var rows = [
+      ["App", app],
+      ["Event", ev],
+      ["Shop / Store", store + (slug ? " (" + slug + ")" : "")],
+      ["Owner", owner],
+      ["Mobile", mobile],
+      ["Seller Email", userEmail],
+      plan ? ["Plan", plan] : null,
+      amount ? ["Amount", amount] : null,
+      utr ? ["UTR / Ref", utr] : null,
+      data.hasReceipt ? ["Payment Proof", "Screenshot attached in Admin Panel"] : null,
+      reason ? ["Cancellation Reason", reason] : null,
+      data.validUntil ? ["Valid Until", data.validUntil] : null,
+      ["Time (IST)", ts]
+    ].filter(Boolean);
+
+    var html = "<div style='font-family:Arial,sans-serif;max-width:560px;border:1px solid #e2e8f0;border-radius:12px;padding:18px'>"
+      + "<h2 style='margin:0 0 12px;color:#6428D9'>" + subject + "</h2>"
+      + "<table style='width:100%;border-collapse:collapse;font-size:14px'>"
+      + rows.map(function(r) {
+          return "<tr><td style='padding:6px 8px;color:#64748b;border-bottom:1px solid #f1f5f9;width:36%'>" + r[0] + "</td>"
+               + "<td style='padding:6px 8px;font-weight:600;color:#0f172a;border-bottom:1px solid #f1f5f9'>" + r[1] + "</td></tr>";
+        }).join("")
+      + "</table>"
+      + (adminUrl ? "<p style='margin-top:16px'><a href='" + adminUrl + "' style='background:#6428D9;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:700'>Open Sarfu Tech Admin Panel</a></p>" : "")
+      + "</div>";
+
+    MailApp.sendEmail({ to: toEmail, subject: subject, htmlBody: html });
+    return ContentService.createTextOutput(JSON.stringify({ ok: true })).setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ ok: false, error: String(err) })).setMimeType(ContentService.MimeType.JSON);
+  }
+}`;
+
+if (els.tgGmailScriptCode) {
+  els.tgGmailScriptCode.textContent = OWNBAZAAR_GMAIL_APPS_SCRIPT;
+}
+
+if (els.tgCopyScriptBtn) {
+  els.tgCopyScriptBtn.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(OWNBAZAAR_GMAIL_APPS_SCRIPT);
+      showToast("Gmail Apps Script copied! Paste it in script.google.com and Deploy as Web App.");
+    } catch {
+      showToast("Could not copy automatically — select & copy from the box above.", "error");
+    }
+  });
+}
+
+function getActiveAlertWebhookUrl() {
+  const obUrl = String(state.obConfig.telegramWebhookUrl || "").trim();
+  if (obUrl.startsWith("https://")) return obUrl;
+  const appUrl = String(state.appConfig.telegramWebhookUrl || "").trim();
+  if (appUrl.startsWith("https://")) return appUrl;
+  return "";
+}
+
+function getActiveAdminNotificationEmail() {
+  return String(
+    state.obConfig.adminNotificationEmail ||
+      state.appConfig.adminNotificationEmail ||
+      ALLOWED_ADMIN_EMAIL
+  ).trim();
+}
+
+function dispatchAdminEmailAlert(event, data = {}) {
+  const webhookUrl = getActiveAlertWebhookUrl();
+  if (!webhookUrl) return false;
+  const payload = {
+    event,
+    toEmail: getActiveAdminNotificationEmail(),
+    adminPanelUrl: state.obConfig.adminPanelUrl || state.appConfig.adminPanelUrl || window.location.href.split("?")[0],
+    timestampIst: formatDateTime(Date.now()) + " IST",
+    ...data,
+  };
+  fetch(webhookUrl, {
+    method: "POST",
+    mode: "no-cors",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify(payload),
+  }).catch(() => {});
+  return true;
+}
+
 if (els.tgUseCurrentUrlBtn) {
   els.tgUseCurrentUrlBtn.addEventListener("click", () => {
     const liveUrl =
@@ -2980,8 +3237,9 @@ if (els.tgUseCurrentUrlBtn) {
 els.tgTestBtn.addEventListener("click", async () => {
   const webhookUrl = els.tgWebhookUrl.value.trim();
   const adminUrl = els.tgAdminUrl.value.trim();
+  const adminEmail = (els.tgAdminEmail?.value || ALLOWED_ADMIN_EMAIL).trim();
   if (!webhookUrl || !webhookUrl.startsWith("https://")) {
-    return showToast("Paste your HTTPS webhook URL (e.g. Google Apps Script /exec) first.", "error");
+    return showToast("Paste your HTTPS webhook URL (Google Apps Script /exec) first.", "error");
   }
 
   els.tgTestBtn.disabled = true;
@@ -2994,12 +3252,17 @@ els.tgTestBtn.addEventListener("click", async () => {
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify({
         event: "TEST_NOTIFICATION",
-        projectName: "My Merchant",
+        projectName: "OwnBazaar & My Merchant",
+        toEmail: adminEmail,
+        storeName: "Test Store (₹99 Plan)",
+        ownerName: "Sarfu Tech Admin",
+        amountInr: 99,
+        planLabel: "Monthly (30 Days)",
         adminPanelUrl: adminUrl,
         timestampIst: formatDateTime(Date.now()) + " IST",
       }),
     });
-    showToast("Test alert dispatched! Check your Gmail / alert destination now.");
+    showToast(`Test email dispatched to ${adminEmail}! Check your Gmail inbox now.`);
   } catch (err) {
     showToast(`Could not reach webhook: ${err.message}`, "error");
   } finally {
@@ -3012,14 +3275,19 @@ els.telegramForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   const webhookUrl = els.tgWebhookUrl.value.trim();
   const adminUrl = els.tgAdminUrl.value.trim();
+  const adminEmail = (els.tgAdminEmail?.value || ALLOWED_ADMIN_EMAIL).trim();
   const notifyNewAccount = els.tgNotifyNewAccount.checked;
   const notifyUtrSubmit = els.tgNotifyUtrSubmit.checked;
+  const notifyCancelRequest = els.tgNotifyCancelRequest ? els.tgNotifyCancelRequest.checked : true;
 
   if (webhookUrl && !webhookUrl.startsWith("https://")) {
     return showToast("Alert Webhook URL must start with https://", "error");
   }
   if (adminUrl && !adminUrl.startsWith("https://")) {
     return showToast("Admin Panel Live URL must start with https://", "error");
+  }
+  if (adminEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail)) {
+    return showToast("Enter a valid Admin Notification Email address.", "error");
   }
 
   els.saveTelegramBtn.disabled = true;
@@ -3028,20 +3296,24 @@ els.telegramForm.addEventListener("submit", async (e) => {
     const payload = buildFullAppConfigPayload({
       telegramWebhookUrl: webhookUrl,
       adminPanelUrl: adminUrl,
+      adminNotificationEmail: adminEmail || ALLOWED_ADMIN_EMAIL,
       notifyOnNewAccount: notifyNewAccount,
       notifyOnUtrSubmit: notifyUtrSubmit,
+      notifyOnCancelRequest: notifyCancelRequest,
     });
     await setDoc(doc(db, "appConfig", APP_CONFIG_DOC_ID), payload);
 
-    // Mirror Alerts 24/7 webhook to OwnBazaar config (non-blocking)
+    // Mirror Alerts 24/7 webhook & email config to OwnBazaar config (non-blocking)
     try {
       await setDoc(
         doc(obDb, OWNBAZAAR_COLLECTIONS.config, OWNBAZAAR_CONFIG_DOC_ID),
         buildFullObConfigPayload({
           telegramWebhookUrl: webhookUrl,
           adminPanelUrl: adminUrl,
+          adminNotificationEmail: adminEmail || ALLOWED_ADMIN_EMAIL,
           notifyOnNewAccount: notifyNewAccount,
           notifyOnUtrSubmit: notifyUtrSubmit,
+          notifyOnCancelRequest: notifyCancelRequest,
         }),
         { merge: true }
       );
@@ -3051,7 +3323,7 @@ els.telegramForm.addEventListener("submit", async (e) => {
 
     showToast(
       webhookUrl
-        ? "Live Alerts 24/7 webhook synced across My Merchant & OwnBazaar!"
+        ? `Email alerts synced across My Merchant & OwnBazaar (${adminEmail || ALLOWED_ADMIN_EMAIL})!`
         : "Alert webhook cleared & synced."
     );
   } catch (err) {
@@ -3104,7 +3376,291 @@ function getObReqAmount(req) {
 }
 
 function getObReqReceipt(req) {
-  return req?.receiptBase64 || req?.receiptImageBase64 || "";
+  return extractReceiptProof(req);
+}
+
+/**
+ * Detects whether a document inside ownbazaar_subscriptionRequests is actually
+ * a Subscription Cancellation Request rather than a payment renewal request.
+ */
+function isObCancellationRecord(req) {
+  if (!req || typeof req !== "object") return false;
+  const typeText = [
+    req.requestType,
+    req.type,
+    req.action,
+    req.planType,
+    req.status,
+    req.category,
+  ]
+    .map((v) => String(v || "").toUpperCase())
+    .join(" ");
+  if (typeText.includes("CANCEL")) return true;
+  if (req.isCancellation === true || req.cancelRequested === true) return true;
+  if (
+    String(req.cancellationReason || req.cancelReason || "").trim().length > 0 &&
+    !String(req.utrNumber || req.utr || "").trim()
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Aggregates ALL OwnBazaar subscription cancellation requests across:
+ * 1) ownbazaar_cancellationRequests collection
+ * 2) ownbazaar_cancelRequests fallback collection
+ * 3) cancellation-typed docs inside ownbazaar_subscriptionRequests
+ * 4) cancelRequested / CANCEL_REQUESTED flags on ownbazaar_subscriptions or ownbazaar_stores
+ */
+function getObCancellationRequests() {
+  const byKey = new Map();
+
+  const normalizeCancelStatus = (raw) => {
+    const s = String(raw || "PENDING").toUpperCase();
+    if (s === "APPROVED" || s === "CANCELLED" || s === "COMPLETED" || s === "CONFIRMED") return "APPROVED";
+    if (s === "REJECTED" || s === "DECLINED" || s === "DISMISSED") return "REJECTED";
+    return "PENDING";
+  };
+
+  const addItem = (item) => {
+    const key = item.dedupeKey;
+    const prev = byKey.get(key);
+    if (!prev || (item.status === "PENDING" && prev.status !== "PENDING")) {
+      byKey.set(key, item);
+    }
+  };
+
+  const mapDoc = (docItem, sourceCollection) => {
+    const storeId = getObReqStoreId(docItem) || docItem.id;
+    const store = state.obStores.find((s) => getObStoreId(s) === storeId) || null;
+    const user = state.obUsers.get(docItem.ownerUid || store?.ownerUid) || null;
+    const status = normalizeCancelStatus(docItem.cancellationStatus || docItem.status);
+    addItem({
+      id: docItem.id,
+      dedupeKey: `${sourceCollection}:${docItem.id}`,
+      sourceCollection,
+      storeId,
+      ownerUid: docItem.ownerUid || store?.ownerUid || "",
+      storeName: docItem.storeName || docItem.shopName || (store ? getObStoreName(store) : "OwnBazaar Store"),
+      slug: docItem.slug || docItem.storeSlug || (store ? getObStoreSlug(store) : ""),
+      ownerName: docItem.ownerName || (store ? getObStoreOwnerName(store) : "Seller"),
+      ownerMobile: docItem.ownerMobile || docItem.phone || (store ? getObStoreMobile(store) : "—"),
+      email: docItem.ownerEmail || docItem.email || user?.email || "",
+      reason: String(
+        docItem.cancellationReason ||
+          docItem.cancelReason ||
+          docItem.reason ||
+          docItem.message ||
+          docItem.note ||
+          "Seller requested subscription cancellation."
+      ).trim(),
+      status,
+      adminNote: docItem.adminNote || "",
+      createdAt: docItem.cancelRequestedAt || docItem.requestedAt || docItem.createdAt || docItem.updatedAt || 0,
+      raw: docItem,
+    });
+  };
+
+  state.obCancelCollectionReqs.forEach((d) => mapDoc(d, OWNBAZAAR_COLLECTIONS.cancellationRequests));
+  state.obCancelAltCollectionReqs.forEach((d) => mapDoc(d, "ownbazaar_cancelRequests"));
+  state.obRequests
+    .filter((r) => isObCancellationRecord(r))
+    .forEach((d) => mapDoc(d, OWNBAZAAR_COLLECTIONS.subscriptionRequests));
+
+  // Flagged directly on ownbazaar_subscriptions
+  state.obSubscriptions.forEach((sub, storeId) => {
+    const subStatus = String(sub.status || "").toUpperCase();
+    const cStatus = String(sub.cancellationStatus || "").toUpperCase();
+    const hasFlag =
+      sub.cancelRequested === true ||
+      subStatus === "CANCEL_REQUESTED" ||
+      subStatus === "CANCELLATION_PENDING" ||
+      cStatus === "PENDING" ||
+      cStatus === "REQUESTED";
+    if (!hasFlag) return;
+    const alreadyPendingForStore = Array.from(byKey.values()).some(
+      (x) => x.storeId === storeId && x.status === "PENDING"
+    );
+    if (alreadyPendingForStore) return;
+    const store = state.obStores.find((s) => getObStoreId(s) === storeId) || null;
+    const user = state.obUsers.get(sub.ownerUid || store?.ownerUid) || null;
+    addItem({
+      id: storeId,
+      dedupeKey: `sub_flag:${storeId}`,
+      sourceCollection: OWNBAZAAR_COLLECTIONS.subscriptions,
+      storeId,
+      ownerUid: sub.ownerUid || store?.ownerUid || "",
+      storeName: sub.storeName || (store ? getObStoreName(store) : "OwnBazaar Store"),
+      slug: sub.slug || (store ? getObStoreSlug(store) : ""),
+      ownerName: sub.ownerName || (store ? getObStoreOwnerName(store) : "Seller"),
+      ownerMobile: sub.ownerMobile || (store ? getObStoreMobile(store) : "—"),
+      email: sub.ownerEmail || user?.email || "",
+      reason: String(
+        sub.cancellationReason || sub.cancelReason || "Seller requested subscription cancellation from app."
+      ).trim(),
+      status: "PENDING",
+      adminNote: sub.cancellationAdminNote || "",
+      createdAt: sub.cancelRequestedAt || sub.updatedAt || sub.createdAt || 0,
+      raw: sub,
+    });
+  });
+
+  // Flagged directly on ownbazaar_stores
+  state.obStores.forEach((store) => {
+    const storeId = getObStoreId(store);
+    const sStatus = String(store.subscriptionStatus || store.status || "").toUpperCase();
+    const cStatus = String(store.cancellationStatus || "").toUpperCase();
+    const hasFlag =
+      store.cancelRequested === true ||
+      sStatus === "CANCEL_REQUESTED" ||
+      sStatus === "CANCELLATION_PENDING" ||
+      cStatus === "PENDING" ||
+      cStatus === "REQUESTED";
+    if (!hasFlag) return;
+    const alreadyPendingForStore = Array.from(byKey.values()).some(
+      (x) => x.storeId === storeId && x.status === "PENDING"
+    );
+    if (alreadyPendingForStore) return;
+    const user = state.obUsers.get(store.ownerUid) || null;
+    addItem({
+      id: storeId,
+      dedupeKey: `store_flag:${storeId}`,
+      sourceCollection: OWNBAZAAR_COLLECTIONS.stores,
+      storeId,
+      ownerUid: store.ownerUid || "",
+      storeName: getObStoreName(store),
+      slug: getObStoreSlug(store),
+      ownerName: getObStoreOwnerName(store),
+      ownerMobile: getObStoreMobile(store),
+      email: store.ownerEmail || user?.email || "",
+      reason: String(
+        store.cancellationReason || store.cancelReason || "Seller requested subscription cancellation."
+      ).trim(),
+      status: "PENDING",
+      adminNote: "",
+      createdAt: store.cancelRequestedAt || store.updatedAt || store.createdAt || 0,
+      raw: store,
+    });
+  });
+
+  return Array.from(byKey.values()).sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
+}
+
+// LocalStorage deduplication for live OwnBazaar email + toast alerts
+const OB_NOTIFIED_STORAGE_KEY = "sarfu_ob_notified_events_v1";
+function getObNotifiedSet() {
+  try {
+    const raw = localStorage.getItem(OB_NOTIFIED_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(parsed) ? parsed.slice(-400) : []);
+  } catch {
+    return new Set();
+  }
+}
+function markObNotified(keys) {
+  try {
+    const set = getObNotifiedSet();
+    keys.forEach((k) => set.add(k));
+    localStorage.setItem(OB_NOTIFIED_STORAGE_KEY, JSON.stringify(Array.from(set).slice(-400)));
+  } catch {}
+}
+
+function processObLiveAlerts(kind) {
+  const notified = getObNotifiedSet();
+  const newlyMarked = [];
+  const isSeeded = state.obAlertsSeeded[kind];
+  const recentWindowMs = Date.now() - 10 * 60 * 1000;
+
+  if (kind === "stores") {
+    state.obStores.forEach((store) => {
+      const id = getObStoreId(store);
+      const key = `store:${id}`;
+      if (notified.has(key)) return;
+      newlyMarked.push(key);
+      const createdMs = toMillis(store.createdAt);
+      const shouldNotify = isSeeded || (createdMs > 0 && createdMs >= recentWindowMs);
+      if (shouldNotify && state.obConfig.notifyOnNewAccount !== false) {
+        const user = state.obUsers.get(store.ownerUid) || null;
+        const sName = getObStoreName(store);
+        showToast(`New OwnBazaar Shop: "${sName}" created!`, "success");
+        dispatchAdminEmailAlert("NEW_SHOP_REGISTERED", {
+          projectName: "OwnBazaar",
+          shopName: sName,
+          storeName: sName,
+          storeSlug: getObStoreSlug(store),
+          ownerName: getObStoreOwnerName(store),
+          mobileNumber: getObStoreMobile(store),
+          email: store.ownerEmail || user?.email || "",
+          shopType: "OwnBazaar Online Store",
+          amountInr: Number(state.obConfig.planPriceInr || 99),
+          planLabel: `New Store ID (₹${Number(state.obConfig.planPriceInr || 99)}/mo Plan)`,
+        });
+      }
+    });
+    state.obAlertsSeeded.stores = true;
+  } else if (kind === "requests") {
+    state.obRequests
+      .filter((r) => !isObCancellationRecord(r) && (r.status || "PENDING") === "PENDING")
+      .forEach((req) => {
+        const key = `req:${req.id}`;
+        if (notified.has(key)) return;
+        newlyMarked.push(key);
+        const createdMs = toMillis(req.createdAt);
+        const shouldNotify = isSeeded || (createdMs > 0 && createdMs >= recentWindowMs);
+        if (shouldNotify && state.obConfig.notifyOnUtrSubmit !== false) {
+          const amt = getObReqAmount(req) || Number(state.obConfig.planPriceInr || 99);
+          const hasProof = Boolean(getObReqReceipt(req));
+          const sName = getObReqStoreName(req);
+          const sId = getObReqStoreId(req);
+          const planDays = Number(req.planDays || req.durationDays || (amt >= 999 ? 365 : amt >= 499 ? 180 : 30));
+          showToast(`New OwnBazaar ${formatInr(amt)} Payment: "${sName}"`, "success");
+          dispatchAdminEmailAlert("NEW_UTR_SUBMITTED", {
+            projectName: "OwnBazaar",
+            shopName: sName,
+            storeName: sName,
+            shopId: sId,
+            storeSlug: req.slug || req.storeSlug || sId,
+            ownerName: req.ownerName || "Seller",
+            mobileNumber: req.ownerMobile || req.phone || "—",
+            email: req.ownerEmail || req.email || "",
+            amountInr: amt,
+            planDays,
+            planLabel: req.planLabel || req.planType || `OwnBazaar Plan (₹${amt})`,
+            utrNumber: getObReqUtr(req),
+            hasReceipt: hasProof,
+          });
+        }
+      });
+    state.obAlertsSeeded.requests = true;
+  } else if (kind === "cancels") {
+    getObCancellationRequests()
+      .filter((c) => c.status === "PENDING")
+      .forEach((c) => {
+        const key = `cancel:${c.dedupeKey}`;
+        if (notified.has(key)) return;
+        newlyMarked.push(key);
+        const createdMs = toMillis(c.createdAt);
+        const shouldNotify = isSeeded || (createdMs > 0 && createdMs >= recentWindowMs);
+        if (shouldNotify && state.obConfig.notifyOnCancelRequest !== false) {
+          showToast(`Cancellation Request: "${c.storeName}" requested plan cancellation!`, "error");
+          dispatchAdminEmailAlert("OWNBAZAAR_CANCELLATION_REQUEST", {
+            projectName: "OwnBazaar",
+            shopName: c.storeName,
+            storeName: c.storeName,
+            shopId: c.storeId || "",
+            storeSlug: c.slug || c.storeId,
+            ownerName: c.ownerName,
+            mobileNumber: c.ownerMobile,
+            email: c.email || "",
+            reason: c.reason,
+          });
+        }
+      });
+    state.obAlertsSeeded.cancels = true;
+  }
+
+  if (newlyMarked.length) markObNotified(newlyMarked);
 }
 
 function buildObStorefrontUrl(slug) {
@@ -3171,7 +3727,7 @@ function startOwnBazaarListeners() {
     )
   );
 
-  // 2. Live ownbazaar_subscriptionRequests
+  // 2. Live ownbazaar_subscriptionRequests (UTR payments + any cancellation-typed requests)
   state.unsubscribers.push(
     onSnapshot(
       collection(obDb, OWNBAZAAR_COLLECTIONS.subscriptionRequests),
@@ -3179,11 +3735,47 @@ function startOwnBazaarListeners() {
         state.obRequests = snap.docs
           .map((d) => ({ id: d.id, ...d.data() }))
           .sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
+        processObLiveAlerts("requests");
+        processObLiveAlerts("cancels");
         renderHub();
         renderObOverview();
         renderObUtrRequests();
       },
       handleObErr("UTR Requests")
+    )
+  );
+
+  // 2b. Live ownbazaar_cancellationRequests (dedicated cancellation requests collection)
+  state.unsubscribers.push(
+    onSnapshot(
+      collection(obDb, OWNBAZAAR_COLLECTIONS.cancellationRequests),
+      (snap) => {
+        state.obCancelCollectionReqs = snap.docs
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
+        processObLiveAlerts("cancels");
+        renderHub();
+        renderObOverview();
+        renderObUtrRequests();
+      },
+      () => {}
+    )
+  );
+
+  // 2c. Silent fallback for ownbazaar_cancelRequests
+  state.unsubscribers.push(
+    onSnapshot(
+      collection(obDb, "ownbazaar_cancelRequests"),
+      (snap) => {
+        state.obCancelAltCollectionReqs = snap.docs
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
+        processObLiveAlerts("cancels");
+        renderHub();
+        renderObOverview();
+        renderObUtrRequests();
+      },
+      () => {}
     )
   );
 
@@ -3195,8 +3787,11 @@ function startOwnBazaarListeners() {
         state.obStores = snap.docs
           .map((d) => ({ id: d.id, ...d.data() }))
           .sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
+        processObLiveAlerts("stores");
+        processObLiveAlerts("cancels");
         renderHub();
         renderObOverview();
+        renderObUtrRequests();
         renderObStores();
       },
       handleObErr("Stores")
@@ -3211,8 +3806,10 @@ function startOwnBazaarListeners() {
         const map = new Map();
         snap.docs.forEach((d) => map.set(d.id, { id: d.id, ...d.data() }));
         state.obSubscriptions = map;
+        processObLiveAlerts("cancels");
         renderHub();
         renderObOverview();
+        renderObUtrRequests();
         renderObStores();
       },
       handleObErr("Subscriptions")
@@ -3265,8 +3862,11 @@ function startOwnBazaarListeners() {
 
 function computeOwnBazaarMetrics() {
   const now = Date.now();
-  const pendingReqs = state.obRequests.filter((r) => (r.status || "PENDING") === "PENDING");
-  const approvedReqs = state.obRequests.filter((r) => r.status === "APPROVED");
+  const paymentReqs = state.obRequests.filter((r) => !isObCancellationRecord(r));
+  const pendingReqs = paymentReqs.filter((r) => (r.status || "PENDING") === "PENDING");
+  const approvedReqs = paymentReqs.filter((r) => r.status === "APPROVED");
+  const allCancels = getObCancellationRequests();
+  const pendingCancels = allCancels.filter((c) => c.status === "PENDING");
   const totalRevenue = approvedReqs.reduce((acc, r) => acc + getObReqAmount(r), 0);
 
   let activePaid = 0;
@@ -3295,8 +3895,11 @@ function computeOwnBazaarMetrics() {
   );
 
   return {
+    paymentReqs,
     pendingReqs,
     approvedReqs,
+    allCancels,
+    pendingCancels,
     totalRevenue,
     activePaid,
     activeTrial,
@@ -3338,6 +3941,17 @@ document.querySelectorAll("[data-ob-kpi-jump]").forEach((btn) => {
   });
 });
 
+if (els.obCancelBannerBtn) {
+  els.obCancelBannerBtn.addEventListener("click", () => {
+    state.obUtrFilter = "CANCELLATIONS";
+    state.obUtrSearch = "";
+    if (els.obUtrSearchInput) els.obUtrSearchInput.value = "";
+    syncObUtrFilterPills();
+    renderObUtrRequests();
+    switchTab("ob-approvals");
+  });
+}
+
 function renderObOverview() {
   if (!els.obKpiRevenue) return;
   const m = computeOwnBazaarMetrics();
@@ -3358,15 +3972,28 @@ function renderObOverview() {
       ? `GMV ${formatInr(m.totalOrderValue)} across stores`
       : "Across all seller stores";
 
-  // Badges
+  // Live Cancellation Notification Banner
+  if (els.obCancelAlertBanner) {
+    const cancelCount = m.pendingCancels.length;
+    if (cancelCount > 0) {
+      const latest = m.pendingCancels[0];
+      els.obCancelBannerTitle.textContent = `${cancelCount} Subscription Cancellation Request${cancelCount === 1 ? "" : "s"} Waiting`;
+      els.obCancelBannerSub.textContent = `${latest.storeName} (${latest.ownerName}) — "${latest.reason.slice(0, 90)}"`;
+      els.obCancelAlertBanner.classList.remove("hidden");
+    } else {
+      els.obCancelAlertBanner.classList.add("hidden");
+    }
+  }
+
+  // Badges (include both Pending UTRs and Pending Cancellation Requests!)
   if (els.obNavStoresCount) els.obNavStoresCount.textContent = String(state.obStores.length);
   if (els.obNavOrdersCount) els.obNavOrdersCount.textContent = String(state.obOrders.length);
 
-  const pendingCount = m.pendingReqs.length;
+  const pendingAttentionCount = m.pendingReqs.length + m.pendingCancels.length;
   [els.obNavPendingBadge, els.obSubnavPendingBadge, els.obMobilePendingBadge].forEach((badge) => {
     if (!badge) return;
-    if (pendingCount > 0) {
-      badge.textContent = String(pendingCount);
+    if (pendingAttentionCount > 0) {
+      badge.textContent = String(pendingAttentionCount);
       badge.classList.remove("hidden");
     } else {
       badge.classList.add("hidden");
@@ -3376,23 +4003,61 @@ function renderObOverview() {
   const obMaintOn = Boolean(state.obConfig.maintenanceMode);
   els.obNavMaintDot?.classList.toggle("hidden", !obMaintOn);
 
-  // Recent pending list
-  if (m.pendingReqs.length === 0) {
-    els.obOverviewPendingList.innerHTML = `<div class="empty-state">All caught up! No pending OwnBazaar UTR requests right now.</div>`;
+  // Recent pending list (includes Proof badge + 1-tap proof zoom!)
+  if (m.pendingReqs.length === 0 && m.pendingCancels.length === 0) {
+    els.obOverviewPendingList.innerHTML = `<div class="empty-state">All caught up! No pending OwnBazaar UTR or cancellation requests right now.</div>`;
   } else {
-    els.obOverviewPendingList.innerHTML = m.pendingReqs
-      .slice(0, 5)
-      .map(
-        (req) => `
+    const cancelCardsHtml = m.pendingCancels.slice(0, 2).map(
+      (c) => `
+      <div class="mini-req-card" style="border-left:3px solid #e11d48">
+        <div>
+          <div class="mini-req-title">${escapeHtml(c.storeName)} &middot; <span class="pill pill-danger pill-compact">CANCEL REQUEST</span></div>
+          <div class="mini-req-sub">${escapeHtml(c.ownerName)} (${escapeHtml(c.ownerMobile)}) &middot; ${escapeHtml(c.reason.slice(0, 70))}</div>
+        </div>
+        <button type="button" class="btn btn-danger btn-sm" data-ob-review-cancel="1">Review</button>
+      </div>`
+    );
+
+    const paymentCardsHtml = m.pendingReqs.slice(0, 5).map((req) => {
+      const hasProof = Boolean(getObReqReceipt(req));
+      return `
       <div class="mini-req-card">
         <div>
-          <div class="mini-req-title">${escapeHtml(getObReqStoreName(req))} &middot; ${formatInr(getObReqAmount(req))}</div>
+          <div class="mini-req-title">${escapeHtml(getObReqStoreName(req))} &middot; ${formatInr(getObReqAmount(req))}${
+            hasProof ? ` <span class="pill pill-success pill-compact">Proof Photo</span>` : ""
+          }</div>
           <div class="mini-req-sub">UTR: <code class="mono">${escapeHtml(getObReqUtr(req))}</code> &middot; ${escapeHtml(req.ownerName || "Seller")} (${escapeHtml(req.ownerMobile || req.phone || "—")})</div>
         </div>
-        <button type="button" class="btn btn-primary btn-sm" data-ob-review-req="${escapeHtml(req.id)}">Review</button>
-      </div>`
-      )
-      .join("");
+        <div style="display:flex;gap:6px;align-items:center">
+          ${hasProof ? `<button type="button" class="btn btn-secondary btn-sm" data-ob-quick-proof="${escapeHtml(req.id)}">Proof</button>` : ""}
+          <button type="button" class="btn btn-primary btn-sm" data-ob-review-req="${escapeHtml(req.id)}">Review</button>
+        </div>
+      </div>`;
+    });
+
+    els.obOverviewPendingList.innerHTML = [...cancelCardsHtml, ...paymentCardsHtml].join("");
+
+    els.obOverviewPendingList.querySelectorAll("[data-ob-review-cancel]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.obUtrFilter = "CANCELLATIONS";
+        state.obUtrSearch = "";
+        if (els.obUtrSearchInput) els.obUtrSearchInput.value = "";
+        syncObUtrFilterPills();
+        renderObUtrRequests();
+        switchTab("ob-approvals");
+      });
+    });
+
+    els.obOverviewPendingList.querySelectorAll("[data-ob-quick-proof]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const req = state.obRequests.find((r) => r.id === btn.dataset.obQuickProof);
+        if (!req) return;
+        openReceiptLightbox(
+          getObReqReceipt(req),
+          `${getObReqStoreName(req)} • UTR: ${getObReqUtr(req)} • ${formatInr(getObReqAmount(req))}`
+        );
+      });
+    });
 
     els.obOverviewPendingList.querySelectorAll("[data-ob-review-req]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -3414,13 +4079,14 @@ function renderObOverview() {
     <div class="config-row"><span>Payee Name</span><strong>${escapeHtml(cfg.ownerUpiName)}</strong></div>
     <div class="config-row"><span>3 Paid Plans</span><strong>${formatInr(cfg.planPriceInr || 99)}/30d &middot; ${formatInr(cfg.halfYearlyPriceInr || 499)}/180d &middot; ${formatInr(cfg.yearlyPriceInr || 999)}/365d</strong></div>
     <div class="config-row"><span>Default Free Trial</span><strong>${trialDays === 0 ? "Disabled (0 days)" : `${trialDays} day${trialDays === 1 ? "" : "s"}`}</strong></div>
+    <div class="config-row"><span>Email Alerts Target</span><strong class="mono">${escapeHtml(getActiveAdminNotificationEmail())}</strong></div>
     <div class="config-row"><span>Storefront Base URL</span><strong class="mono">${cfg.storefrontBaseUrl ? escapeHtml(cfg.storefrontBaseUrl) : "Not configured yet"}</strong></div>
     <div class="config-row"><span>Maintenance Mode</span><strong>${cfg.maintenanceMode ? '<span class="pill pill-danger">ON</span>' : '<span class="pill pill-success">OFF</span>'}</strong></div>
     <div class="config-row"><span>App Version Policy</span><strong class="mono">Latest v${escapeHtml(cfg.latestAppVersionName || "1.0")} (#${Number(cfg.latestAppVersionCode || 1)}) &middot; Min #${Number(cfg.minSupportedVersionCode || 1)}</strong></div>
   `;
 }
 
-// --- OwnBazaar UTR Approvals ---
+// --- OwnBazaar UTR Approvals & Cancellation Requests ---
 
 function syncObUtrFilterPills() {
   els.obUtrFilterPills?.querySelectorAll(".filter-pill").forEach((btn) => {
@@ -3443,16 +4109,119 @@ els.obUtrSearchInput?.addEventListener("input", (e) => {
 
 function renderObUtrRequests() {
   if (!els.obUtrRequestsList) return;
-  const pending = state.obRequests.filter((r) => (r.status || "PENDING") === "PENDING");
-  const approved = state.obRequests.filter((r) => r.status === "APPROVED");
-  const rejected = state.obRequests.filter((r) => r.status === "REJECTED");
+  const paymentReqs = state.obRequests.filter((r) => !isObCancellationRecord(r));
+  const pending = paymentReqs.filter((r) => (r.status || "PENDING") === "PENDING");
+  const approved = paymentReqs.filter((r) => r.status === "APPROVED");
+  const rejected = paymentReqs.filter((r) => r.status === "REJECTED");
+  const cancels = getObCancellationRequests();
+  const pendingCancels = cancels.filter((c) => c.status === "PENDING");
 
   els.obCountReqPending.textContent = String(pending.length);
+  if (els.obCountReqCancel) els.obCountReqCancel.textContent = String(pendingCancels.length);
   els.obCountReqApproved.textContent = String(approved.length);
   els.obCountReqRejected.textContent = String(rejected.length);
-  els.obCountReqAll.textContent = String(state.obRequests.length);
+  els.obCountReqAll.textContent = String(paymentReqs.length + cancels.length);
 
-  let filtered = state.obRequests;
+  // Dedicated Cancellations Tab View
+  if (state.obUtrFilter === "CANCELLATIONS") {
+    let cancelList = cancels;
+    if (state.obUtrSearch) {
+      const q = state.obUtrSearch;
+      cancelList = cancelList.filter(
+        (c) =>
+          c.storeName.toLowerCase().includes(q) ||
+          c.slug.toLowerCase().includes(q) ||
+          c.ownerName.toLowerCase().includes(q) ||
+          c.ownerMobile.toLowerCase().includes(q) ||
+          c.reason.toLowerCase().includes(q) ||
+          c.storeId.toLowerCase().includes(q)
+      );
+    }
+
+    if (cancelList.length === 0) {
+      els.obUtrRequestsList.innerHTML = `<div class="panel empty-state" style="grid-column:1/-1">No subscription cancellation requests found.</div>`;
+      return;
+    }
+
+    els.obUtrRequestsList.innerHTML = cancelList
+      .map((c) => {
+        const sub = state.obSubscriptions.get(c.storeId) || null;
+        const expiryMs = Math.max(Number(sub?.paidExpiryMillis || 0), Number(sub?.trialExpiryMillis || 0));
+        const isPending = c.status === "PENDING";
+        const badgeHtml =
+          c.status === "PENDING"
+            ? `<span class="pill pill-danger">CANCEL REQUESTED</span>`
+            : c.status === "APPROVED"
+              ? `<span class="pill pill-neutral">CANCELLED</span>`
+              : `<span class="pill pill-success">KEPT ACTIVE</span>`;
+        return `
+        <article class="req-card req-card-cancel" data-ob-cancel-card="${escapeHtml(c.dedupeKey)}">
+          <div class="req-head">
+            <div>
+              <div class="req-shop">${escapeHtml(c.storeName)}</div>
+              <div class="req-owner">${escapeHtml(c.ownerName)} &middot; ${escapeHtml(c.ownerMobile)}${c.email ? ` &middot; ${escapeHtml(c.email)}` : ""}</div>
+            </div>
+            ${badgeHtml}
+          </div>
+
+          <div class="req-cancel-reason-box">
+            <div class="req-cancel-reason-label">Cancellation Reason</div>
+            <div>${escapeHtml(c.reason)}</div>
+          </div>
+
+          <div class="req-meta-row">
+            <span>Requested: ${formatDateTime(toMillis(c.createdAt))}</span>
+            <span class="mono">${escapeHtml(c.slug ? `/${c.slug}` : c.storeId)}${expiryMs ? ` &middot; Valid till ${formatDateShortIst(expiryMs)}` : ""}</span>
+          </div>
+
+          ${
+            isPending
+              ? `<div class="field">
+                   <input type="text" class="input" data-ob-cancel-note="${escapeHtml(c.dedupeKey)}" maxlength="240" placeholder="Optional admin note for seller..." />
+                 </div>
+                 <div class="req-actions">
+                   <button type="button" class="btn btn-danger" data-ob-approve-cancel="${escapeHtml(c.dedupeKey)}">Approve Cancellation</button>
+                   <button type="button" class="btn btn-secondary" data-ob-reject-cancel="${escapeHtml(c.dedupeKey)}">Decline / Keep Active</button>
+                 </div>`
+              : c.adminNote
+                ? `<div class="muted-note"><strong>Admin Note:</strong> ${escapeHtml(c.adminNote)}</div>`
+                : ""
+          }
+        </article>`;
+      })
+      .join("");
+
+    els.obUtrRequestsList.querySelectorAll("[data-ob-approve-cancel]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.obApproveCancel;
+        const item = cancels.find((c) => c.dedupeKey === key);
+        if (!item) return;
+        const noteEl = els.obUtrRequestsList.querySelector(`[data-ob-cancel-note="${CSS.escape(key)}"]`);
+        const note = noteEl ? noteEl.value.trim() : "";
+        askConfirm({
+          title: `Confirm Subscription Cancellation for "${item.storeName}"?`,
+          message: "This will mark the seller's OwnBazaar subscription as CANCELLED and stop active paid access.",
+          okLabel: "Confirm Cancel",
+          okClass: "btn-danger",
+          onConfirm: () => approveObCancellation(item, note, btn),
+        });
+      });
+    });
+
+    els.obUtrRequestsList.querySelectorAll("[data-ob-reject-cancel]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.obRejectCancel;
+        const item = cancels.find((c) => c.dedupeKey === key);
+        if (!item) return;
+        const noteEl = els.obUtrRequestsList.querySelector(`[data-ob-cancel-note="${CSS.escape(key)}"]`);
+        const note = noteEl ? noteEl.value.trim() : "";
+        rejectObCancellation(item, note, btn);
+      });
+    });
+    return;
+  }
+
+  let filtered = paymentReqs;
   if (state.obUtrFilter !== "ALL") {
     filtered = filtered.filter((r) => (r.status || "PENDING") === state.obUtrFilter);
   }
@@ -3478,7 +4247,7 @@ function renderObUtrRequests() {
   els.obUtrRequestsList.innerHTML = filtered
     .map((req) => {
       const storeId = getObReqStoreId(req);
-      const receiptSrc = toBase64ImageSrc(getObReqReceipt(req));
+      const receiptSrc = getObReqReceipt(req);
       const isPending = (req.status || "PENDING") === "PENDING";
       const sub = state.obSubscriptions.get(storeId) || null;
       const baseMs = Math.max(
@@ -3523,11 +4292,14 @@ function renderObUtrRequests() {
 
         ${
           receiptSrc
-            ? `<div class="req-receipt-thumb" data-ob-open-receipt="${escapeHtml(req.id)}">
-                 <img src="${receiptSrc}" alt="Payment receipt" />
-                 <div class="req-receipt-info">
-                   Payment Screenshot Attached
-                   <small>Tap to zoom full receipt</small>
+            ? `<div class="req-proof-card" data-ob-open-receipt="${escapeHtml(req.id)}">
+                 <div class="req-proof-img-wrap">
+                   <img src="${receiptSrc}" alt="OwnBazaar payment proof screenshot" loading="lazy" />
+                   <span class="req-proof-zoom-badge">Tap to Zoom Proof</span>
+                 </div>
+                 <div class="req-proof-footer">
+                   <span>Payment Screenshot Attached</span>
+                   <small>View Full &rarr;</small>
                  </div>
                </div>`
             : `<div class="muted-note">No receipt image attached (UTR text only)</div>`
@@ -3559,9 +4331,10 @@ function renderObUtrRequests() {
     el.addEventListener("click", () => {
       const req = state.obRequests.find((r) => r.id === el.dataset.obOpenReceipt);
       if (!req) return;
-      els.receiptModalImg.src = toBase64ImageSrc(getObReqReceipt(req));
-      els.receiptModalMeta.textContent = `${getObReqStoreName(req)} • UTR: ${getObReqUtr(req)} • ${formatInr(getObReqAmount(req))}`;
-      openModal("receipt-modal");
+      openReceiptLightbox(
+        getObReqReceipt(req),
+        `${getObReqStoreName(req)} • UTR: ${getObReqUtr(req)} • ${formatInr(getObReqAmount(req))}`
+      );
     });
   });
 
@@ -3592,6 +4365,131 @@ function renderObUtrRequests() {
       });
     });
   });
+}
+
+async function approveObCancellation(item, note, btn) {
+  if (!state.user) return;
+  const origText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Cancelling...";
+  const cleanNote = (note || "Subscription cancellation approved by Admin.").slice(0, 240);
+  const now = Date.now();
+
+  try {
+    // 1. Update source cancellation request doc if it lives in a requests collection
+    if (
+      item.sourceCollection === OWNBAZAAR_COLLECTIONS.cancellationRequests ||
+      item.sourceCollection === "ownbazaar_cancelRequests" ||
+      item.sourceCollection === OWNBAZAAR_COLLECTIONS.subscriptionRequests
+    ) {
+      await setDoc(
+        doc(obDb, item.sourceCollection, item.id),
+        {
+          status: "APPROVED",
+          cancellationStatus: "APPROVED",
+          adminNote: cleanNote,
+          reviewedBy: state.user.uid,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+    }
+
+    // 2. Update subscription doc
+    if (item.storeId) {
+      await setDoc(
+        doc(obDb, OWNBAZAAR_COLLECTIONS.subscriptions, item.storeId),
+        {
+          status: "CANCELLED",
+          cancelRequested: false,
+          cancellationStatus: "APPROVED",
+          cancellationAdminNote: cleanNote,
+          paidExpiryMillis: Math.max(1, now - 1000),
+          cancelledAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+
+      // 3. Update store doc
+      await setDoc(
+        doc(obDb, OWNBAZAAR_COLLECTIONS.stores, item.storeId),
+        {
+          subscriptionStatus: "CANCELLED",
+          cancelRequested: false,
+          cancellationStatus: "APPROVED",
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+    }
+
+    showToast(`Cancellation approved for "${item.storeName}".`);
+  } catch (err) {
+    showToast(`Cancel approval failed: ${formatFirestoreError(err)}`, "error");
+    btn.disabled = false;
+    btn.textContent = origText;
+  }
+}
+
+async function rejectObCancellation(item, note, btn) {
+  if (!state.user) return;
+  const origText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Updating...";
+  const cleanNote = (note || "Cancellation request declined — subscription remains active.").slice(0, 240);
+  const sub = state.obSubscriptions.get(item.storeId) || null;
+  const restoredStatus = computeFallbackStatus(sub, Date.now());
+
+  try {
+    if (
+      item.sourceCollection === OWNBAZAAR_COLLECTIONS.cancellationRequests ||
+      item.sourceCollection === "ownbazaar_cancelRequests" ||
+      item.sourceCollection === OWNBAZAAR_COLLECTIONS.subscriptionRequests
+    ) {
+      await setDoc(
+        doc(obDb, item.sourceCollection, item.id),
+        {
+          status: "REJECTED",
+          cancellationStatus: "REJECTED",
+          adminNote: cleanNote,
+          reviewedBy: state.user.uid,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+    }
+
+    if (item.storeId) {
+      await setDoc(
+        doc(obDb, OWNBAZAAR_COLLECTIONS.subscriptions, item.storeId),
+        {
+          status: restoredStatus,
+          cancelRequested: false,
+          cancellationStatus: "REJECTED",
+          cancellationAdminNote: cleanNote,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+      await setDoc(
+        doc(obDb, OWNBAZAAR_COLLECTIONS.stores, item.storeId),
+        {
+          subscriptionStatus: restoredStatus,
+          cancelRequested: false,
+          cancellationStatus: "REJECTED",
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+    }
+
+    showToast(`Declined cancellation — "${item.storeName}" kept active.`);
+  } catch (err) {
+    showToast(`Update failed: ${formatFirestoreError(err)}`, "error");
+    btn.disabled = false;
+    btn.textContent = origText;
+  }
 }
 
 async function approveObUtrRequest(req, note, btn) {
@@ -3686,6 +4584,19 @@ async function approveObUtrRequest(req, note, btn) {
           updatedAt: serverTimestamp(),
         });
       }
+    });
+
+    dispatchAdminEmailAlert("OWNBAZAAR_SUBSCRIPTION_ACTIVATED", {
+      projectName: "OwnBazaar",
+      storeName: getObReqStoreName(req),
+      storeSlug: req.slug || req.storeSlug || storeId,
+      ownerName: req.ownerName || "Seller",
+      mobileNumber: req.ownerMobile || req.phone || "—",
+      email: req.ownerEmail || req.email || "",
+      amountInr: planPrice,
+      planLabel: reqPlanLabel,
+      utrNumber: getObReqUtr(req),
+      validUntil: approvedUntilLabel,
     });
 
     showToast(`Approved OwnBazaar store "${getObReqStoreName(req)}" until ${approvedUntilLabel}!`);
@@ -3938,8 +4849,14 @@ function buildFullObConfigPayload(overrides = {}) {
     adminPanelUrl: String(overrides.adminPanelUrl ?? cur.adminPanelUrl ?? state.appConfig.adminPanelUrl ?? "")
       .trim()
       .slice(0, 500),
+    adminNotificationEmail: String(
+      overrides.adminNotificationEmail ?? cur.adminNotificationEmail ?? state.appConfig.adminNotificationEmail ?? ALLOWED_ADMIN_EMAIL
+    )
+      .trim()
+      .slice(0, 160),
     notifyOnNewAccount: Boolean(overrides.notifyOnNewAccount ?? (cur.notifyOnNewAccount !== false)),
     notifyOnUtrSubmit: Boolean(overrides.notifyOnUtrSubmit ?? (cur.notifyOnUtrSubmit !== false)),
+    notifyOnCancelRequest: Boolean(overrides.notifyOnCancelRequest ?? (cur.notifyOnCancelRequest !== false)),
     updatedAt: serverTimestamp(),
   };
 }

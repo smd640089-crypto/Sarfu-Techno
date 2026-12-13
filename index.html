@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
   <link rel="icon" type="image/png" href="./my-merchant-logo.png" />
-  <link rel="stylesheet" href="./styles.css?v=20261208-1" />
+  <link rel="stylesheet" href="./styles.css?v=20261213-1" />
   <script>
     (function () {
       try {
@@ -569,6 +569,7 @@
                 <span><strong id="slot-ob-stores">0</strong> Stores</span>
                 <span><strong id="slot-ob-orders">0</strong> Orders</span>
                 <span><strong id="slot-ob-pending">0</strong> Pending</span>
+                <span id="slot-ob-cancel-wrap" class="hidden"><strong id="slot-ob-cancels">0</strong> Cancels</span>
                 <span><strong id="slot-ob-trial">7d</strong> Trial</span>
               </div>
               <div class="slot-card-footer">
@@ -1154,6 +1155,16 @@
         <!-- =============================================================== -->
         <section id="tab-ob-overview" class="tab-panel">
           <div id="ob-sync-banner" class="alert-box alert-warning hidden" role="status"></div>
+          <div id="ob-cancel-alert-banner" class="ob-cancel-banner hidden" role="alert">
+            <div class="ob-cancel-banner-left">
+              <span class="pulse-dot pulse-dot-danger"></span>
+              <div>
+                <div class="ob-cancel-banner-title" id="ob-cancel-banner-title">Subscription Cancellation Request Received</div>
+                <div class="ob-cancel-banner-sub" id="ob-cancel-banner-sub">A seller requested to cancel their OwnBazaar subscription. Review &amp; take action now.</div>
+              </div>
+            </div>
+            <button type="button" id="ob-cancel-banner-btn" class="btn btn-danger btn-sm">Review Cancellations &rarr;</button>
+          </div>
 
           <section class="revenue-hero ob-hero-gradient anim-rise">
             <div class="revenue-hero-top">
@@ -1288,12 +1299,13 @@
           <div class="toolbar">
             <div class="filter-pills" id="ob-utr-filter-pills">
               <button type="button" class="filter-pill active" data-ob-filter="PENDING">Pending <span id="ob-count-req-pending">0</span></button>
+              <button type="button" class="filter-pill filter-pill-cancel" data-ob-filter="CANCELLATIONS">Cancellations <span id="ob-count-req-cancel">0</span></button>
               <button type="button" class="filter-pill" data-ob-filter="APPROVED">Approved <span id="ob-count-req-approved">0</span></button>
               <button type="button" class="filter-pill" data-ob-filter="REJECTED">Rejected <span id="ob-count-req-rejected">0</span></button>
               <button type="button" class="filter-pill" data-ob-filter="ALL">All <span id="ob-count-req-all">0</span></button>
             </div>
             <div class="search-wrap">
-              <input type="search" id="ob-utr-search-input" class="input" placeholder="Search UTR, store name, slug, owner, or mobile..." />
+              <input type="search" id="ob-utr-search-input" class="input" placeholder="Search UTR, store name, slug, owner, mobile, or cancel reason..." />
             </div>
           </div>
 
@@ -1706,11 +1718,23 @@
             <small class="field-help">Attached to the &ldquo;Open Admin Panel&rdquo; button inside Gmail &amp; webhook alerts.</small>
           </div>
 
+          <div class="field">
+            <label for="tg-admin-email">Admin Notification Email (Gmail for Alerts)</label>
+            <input
+              type="email"
+              id="tg-admin-email"
+              class="input mono"
+              maxlength="160"
+              placeholder="smd640089@gmail.com"
+            />
+            <small class="field-help">Instant email alerts for OwnBazaar new shops, ₹99/₹499/₹999 subscriptions &amp; cancellation requests will be sent here.</small>
+          </div>
+
           <div class="tg-toggle-list">
             <div class="tg-toggle-row">
               <div>
-                <div class="tg-toggle-title">New Account &amp; Shop Registration Alerts</div>
-                <div class="field-help">Instant alert whenever a merchant registers from Android or Shop Web</div>
+                <div class="tg-toggle-title">New Shop &amp; Account Alerts (My Merchant + OwnBazaar)</div>
+                <div class="field-help">Instant email whenever a user creates a new shop / OwnBazaar store ID</div>
               </div>
               <label class="switch switch-primary">
                 <input type="checkbox" id="tg-notify-new-account" checked />
@@ -1720,18 +1744,46 @@
 
             <div class="tg-toggle-row">
               <div>
-                <div class="tg-toggle-title">Payment &amp; UTR Submission Alerts</div>
-                <div class="field-help">Instant alert with Shop, Owner, Plan, Amount, Receipt &amp; UTR reference</div>
+                <div class="tg-toggle-title">₹99 / Subscription Payment &amp; UTR Alerts</div>
+                <div class="field-help">Instant email with Shop, Owner, Plan (₹99/₹499/₹999), Proof Screenshot &amp; UTR</div>
               </div>
               <label class="switch switch-primary">
                 <input type="checkbox" id="tg-notify-utr-submit" checked />
                 <span class="slider"></span>
               </label>
             </div>
+
+            <div class="tg-toggle-row">
+              <div>
+                <div class="tg-toggle-title">Subscription Cancellation Request Alerts (OwnBazaar)</div>
+                <div class="field-help">Instant email + Admin Panel alert whenever a seller requests plan cancellation</div>
+              </div>
+              <label class="switch switch-primary">
+                <input type="checkbox" id="tg-notify-cancel-request" checked />
+                <span class="slider"></span>
+              </label>
+            </div>
           </div>
 
+          <details class="tg-script-details">
+            <summary>Gmail Email Relay Script (Free Google Apps Script Setup)</summary>
+            <div class="tg-script-body">
+              <p class="tg-steps">
+                1. Open <a href="https://script.google.com/home/start" target="_blank" rel="noopener noreferrer">script.google.com</a> &rarr; <strong>New Project</strong>.<br />
+                2. Paste the script below &rarr; click <strong>Deploy &rarr; New Deployment &rarr; Web App</strong> (Execute as: <em>Me</em>, Access: <em>Anyone</em>).<br />
+                3. Copy the <code>https://script.google.com/macros/s/.../exec</code> URL, paste it above, and click <strong>Save &amp; Sync</strong>.
+              </p>
+              <div class="tg-code-wrap">
+                <pre id="tg-gmail-script-code"></pre>
+              </div>
+              <div class="tg-actions-row">
+                <button type="button" id="tg-copy-script-btn" class="btn btn-secondary btn-sm">Copy Gmail Script Code</button>
+              </div>
+            </div>
+          </details>
+
           <div class="tg-drawer-footer">
-            <button type="button" id="tg-test-btn" class="btn btn-secondary">Send Test Alert</button>
+            <button type="button" id="tg-test-btn" class="btn btn-secondary">Send Test Email</button>
             <button type="submit" id="save-telegram-btn" class="btn btn-primary">Save &amp; Sync</button>
           </div>
         </form>
@@ -1748,7 +1800,14 @@
       </div>
       <div class="modal-body receipt-body">
         <img id="receipt-modal-img" alt="Payment receipt proof" />
+        <div id="receipt-modal-error" class="alert-box alert-warning hidden">
+          Could not render preview directly. Use &ldquo;Open Proof&rdquo; below to view the original file.
+        </div>
         <div id="receipt-modal-meta" class="receipt-meta"></div>
+        <div class="receipt-modal-actions">
+          <a id="receipt-modal-open-btn" class="btn btn-secondary btn-sm hidden" target="_blank" rel="noopener noreferrer">Open Original</a>
+          <a id="receipt-modal-download-btn" class="btn btn-primary btn-sm hidden" download="payment-proof.jpg">Download Screenshot</a>
+        </div>
       </div>
     </div>
   </div>

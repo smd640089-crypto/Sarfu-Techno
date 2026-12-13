@@ -45,9 +45,11 @@ export const DEFAULT_APP_CONFIG = {
   updateNotes: "",
   telegramWebhookUrl: "",
   adminPanelUrl: "",
+  adminNotificationEmail: ALLOWED_ADMIN_EMAIL,
   webDashboardBaseUrl: "",
   notifyOnNewAccount: true,
   notifyOnUtrSubmit: true,
+  notifyOnCancelRequest: true,
 };
 
 // ============================================================================
@@ -67,6 +69,7 @@ export const OWNBAZAAR_COLLECTIONS = {
   orders: "ownbazaar_orders",
   subscriptions: "ownbazaar_subscriptions",
   subscriptionRequests: "ownbazaar_subscriptionRequests",
+  cancellationRequests: "ownbazaar_cancellationRequests",
   users: "ownbazaar_users",
 };
 
@@ -95,7 +98,9 @@ export const DEFAULT_OWNBAZAAR_CONFIG = {
   updateNotes: "",
   telegramWebhookUrl: "",
   adminPanelUrl: "",
+  adminNotificationEmail: ALLOWED_ADMIN_EMAIL,
   notifyOnNewAccount: true,
   notifyOnUtrSubmit: true,
+  notifyOnCancelRequest: true,
 };
 

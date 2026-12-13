@@ -1677,8 +1677,177 @@ code, .mono {
   border-radius: 12px;
   border: 1px solid var(--border);
   background: #fff;
+  object-fit: contain;
 }
 .receipt-meta { font-size: 0.84rem; color: var(--text-muted); text-align: center; }
+.receipt-modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+/* Enhanced Payment Proof Preview inside Request Cards */
+.req-proof-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+.req-proof-card:hover {
+  border-color: var(--primary);
+  transform: translateY(-1px);
+}
+.req-proof-img-wrap {
+  position: relative;
+  width: 100%;
+  height: 168px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.req-proof-img-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.req-proof-zoom-badge {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  background: rgba(15, 23, 42, 0.78);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  backdrop-filter: blur(4px);
+}
+.req-proof-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text);
+}
+.req-proof-footer small {
+  font-weight: 500;
+  color: var(--primary);
+}
+
+/* OwnBazaar Live Cancellation Alert Banner & Cards */
+.ob-cancel-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, rgba(225, 29, 72, 0.11), rgba(244, 63, 94, 0.06));
+  border: 1.5px solid rgba(225, 29, 72, 0.36);
+}
+.ob-cancel-banner-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 220px;
+}
+.pulse-dot-danger {
+  background: #e11d48 !important;
+  box-shadow: 0 0 0 4px rgba(225, 29, 72, 0.22);
+  flex-shrink: 0;
+}
+.ob-cancel-banner-title {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--rose-text, #be123c);
+}
+.ob-cancel-banner-sub {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+.filter-pill-cancel span {
+  background: rgba(225, 29, 72, 0.14);
+  color: #be123c;
+}
+.filter-pill-cancel.active {
+  background: #e11d48;
+  border-color: #e11d48;
+  color: #fff;
+}
+.filter-pill-cancel.active span {
+  background: rgba(255, 255, 255, 0.24);
+  color: #fff;
+}
+.req-card.req-card-cancel {
+  border-left: 4px solid #e11d48;
+}
+.req-cancel-reason-box {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(225, 29, 72, 0.07);
+  border: 1px dashed rgba(225, 29, 72, 0.34);
+  font-size: 0.84rem;
+  color: var(--text);
+  line-height: 1.45;
+}
+.req-cancel-reason-label {
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: #e11d48;
+  margin-bottom: 4px;
+}
+
+/* Collapsible Gmail Script Setup inside Alerts Drawer */
+.tg-script-details {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  padding: 10px 12px;
+  margin-top: 8px;
+}
+.tg-script-details summary {
+  cursor: pointer;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--primary);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.tg-script-details summary::after {
+  content: "▾";
+  font-size: 0.9rem;
+}
+.tg-script-details[open] summary::after {
+  content: "▴";
+}
+.tg-script-body {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
 
 /* Toasts */
 .toast-container {
